@@ -36,6 +36,7 @@ export function ProjectInspector() {
       }
     >
       <div style={{ ['--accent' as string]: project.accent }}>
+        {(project.blockers ?? []).length > 0 && <p className="inspector-blockers warn">Needs you: {(project.blockers ?? []).join(' · ')}</p>}
         <p className="project-tagline">{project.tagline}</p>
         <div className="project-meta">
           <span>#{project.activity.rank} · {project.activity.claudeSessions} sessions{project.activity.cursorSessions ? ` · ${project.activity.cursorSessions} Cursor` : ''}</span>

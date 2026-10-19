@@ -3984,3 +3984,31 @@ button:disabled {
   font-size: 13px;
   color: var(--text-2);
 }
+
+/* ── Blockers, palette group headers, approval urgency ────────────────────── */
+
+.inspector-blockers {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pal-group-head {
+  padding: 10px 12px 4px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  list-style: none;
+}
+
+.gate-expiry .is-urgent {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+.gate-expiry .is-expired {
+  color: var(--crimson);
+  font-weight: 700;
+}

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { activityScore, claudeSessionStats } from './activity';
+import { projectBlockers } from './blockers';
 import { cursorAgentStats, cursorUserDir, listCursorWorkspaces } from './cursor';
 import type { FeedService } from './feeds';
 import { readProjectText } from './files';
@@ -139,13 +140,15 @@ export class PortfolioService {
       project.activity.rank = index + 1;
     });
     const [services, feeds] = await Promise.all([servicesPromise, feedsPromise]);
+    const deadlines = this.deadlines(projects);
+    for (const project of projects) project.blockers = projectBlockers(project, services, deadlines);
     return {
       generatedAt: this.now(),
       owner: this.config.owner,
       callsign: this.config.callsign,
       projects,
       services,
-      deadlines: this.deadlines(projects),
+      deadlines,
       feeds,
     };
   }
@@ -188,6 +191,7 @@ export class PortfolioService {
       hasEnvCheck: Boolean(project.env),
       services: project.services,
       source: project.source,
+      blockers: [],
     };
   }
 

@@ -16,7 +16,12 @@ function Countdown({ until }: { until: number }) {
       const left = Math.max(0, until - Date.now());
       const m = Math.floor(left / 60_000);
       const s = Math.floor((left % 60_000) / 1000);
-      if (ref.current) ref.current.textContent = `${m}:${String(s).padStart(2, '0')}`;
+      if (ref.current) {
+        ref.current.textContent = `${m}:${String(s).padStart(2, '0')}`;
+        // Written to the DOM, not state: the countdown must never re-render the gate card.
+        ref.current.classList.toggle('is-urgent', left > 0 && left < 60_000);
+        ref.current.classList.toggle('is-expired', left === 0);
+      }
     };
     tick();
     const timer = window.setInterval(tick, 500);

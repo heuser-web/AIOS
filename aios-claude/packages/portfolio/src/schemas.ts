@@ -158,6 +158,8 @@ export const ProjectSnapshotSchema = z.object({
   hasEnvCheck: z.boolean(),
   services: z.array(z.string()),
   source: z.enum(['config', 'cursor']).default('config'),
+  /** Facts that put this project ahead of the rest (see blockers.ts); empty when nothing needs the owner. */
+  blockers: z.array(z.string()).default([]),
 });
 export type ProjectSnapshot = z.infer<typeof ProjectSnapshotSchema>;
 

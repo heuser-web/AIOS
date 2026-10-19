@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { COMMAND_EXAMPLES } from '@aios/agents/intents';
 import { PLAYBOOK } from '@aios/agents/playbook';
 import { EMPTY, setMode, useJarvisStore } from '@/lib/jarvis/store';
@@ -83,7 +83,13 @@ export function CommandPalette() {
       out.push(e);
       if (out.length === 40) break;
     }
-    return out;
+    if (query) return out;
+    // Browsing (no query): keep each group together under one header, in first-appearance order.
+    const firstSeen = new Map<string, number>();
+    out.forEach((e, i) => {
+      if (!firstSeen.has(e.group)) firstSeen.set(e.group, i);
+    });
+    return [...out].sort((a, b) => (firstSeen.get(a.group) ?? 0) - (firstSeen.get(b.group) ?? 0));
   }, [entries, query]);
 
   useEffect(() => {
@@ -140,17 +146,22 @@ export function CommandPalette() {
         </div>
         <ul id="palette-list" className="palette-list" role="listbox">
           {filtered.map((entry, i) => (
-            <li key={entry.id} id={`pal-${i}`} role="option" aria-selected={i === index}>
-              <button type="button" className={i === index ? 'is-on' : ''} onMouseEnter={() => setIndex(i)} onClick={() => choose(entry)}>
-                <span className="pal-icon" aria-hidden>
-                  {entry.group === 'View' ? (entry.id === 'mode-wb' ? <LayoutDashboard size={13} /> : entry.id === 'settings' ? <Settings2 size={13} /> : <Orbit size={13} />) : entry.group === 'Safety' ? <Power size={13} /> : <Command size={13} />}
-                </span>
-                <span className="pal-label">{entry.label}</span>
-                <span className="pal-hint">{entry.hint}</span>
-                <span className="pal-group">{entry.group}</span>
-                <ChevronRight size={12} aria-hidden />
-              </button>
-            </li>
+            <Fragment key={entry.id}>
+              {!query && entry.group !== filtered[i - 1]?.group && (
+                <li role="presentation" className="pal-group-head">{entry.group}</li>
+              )}
+              <li id={`pal-${i}`} role="option" aria-selected={i === index}>
+                <button type="button" className={i === index ? 'is-on' : ''} onMouseEnter={() => setIndex(i)} onClick={() => choose(entry)}>
+                  <span className="pal-icon" aria-hidden>
+                    {entry.group === 'View' ? (entry.id === 'mode-wb' ? <LayoutDashboard size={13} /> : entry.id === 'settings' ? <Settings2 size={13} /> : <Orbit size={13} />) : entry.group === 'Safety' ? <Power size={13} /> : <Command size={13} />}
+                  </span>
+                  <span className="pal-label">{entry.label}</span>
+                  <span className="pal-hint">{entry.hint}</span>
+                  <span className="pal-group">{entry.group}</span>
+                  <ChevronRight size={12} aria-hidden />
+                </button>
+              </li>
+            </Fragment>
           ))}
           {filtered.length === 0 && (
             <li className="pal-empty">

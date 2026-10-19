@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { LOBE_META, LOBES } from '@aios/agents/events';
 import { relativeTime } from '@/lib/jarvis/format';
 import { EMPTY, brainBus, getJarvis, useJarvisStore } from '@/lib/jarvis/store';
@@ -59,7 +59,17 @@ function ProjectsTable() {
   const [showDiscovered, setShowDiscovered] = useState(false);
   if (!portfolio) return <p className="empty-state">Reading your projects…</p>;
   const discovered = portfolio.projects.filter((p) => p.source === 'cursor').length;
-  const rows = showDiscovered ? portfolio.projects : portfolio.projects.filter((p) => p.source !== 'cursor');
+  const shown = showDiscovered ? portfolio.projects : portfolio.projects.filter((p) => p.source !== 'cursor');
+  // Blocked rows first; rank order holds within each half (the digits 1–8 still follow rank, not this order).
+  const rows = [...shown].sort((a, b) => Number((b.blockers ?? []).length > 0) - Number((a.blockers ?? []).length > 0));
+  const onRowKey = (e: KeyboardEvent<HTMLTableRowElement>, name: string) => {
+    if (e.key === 'Enter') void controller?.submit(`Status on ${name}`, 'palette');
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const next = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+      if (next instanceof HTMLElement) next.focus();
+    }
+  };
   return (
     <div className="table-wrap">
       <table className="projects-table">
@@ -67,6 +77,7 @@ function ProjectsTable() {
           <tr>
             <th>#</th>
             <th>Project</th>
+            <th>Needs you</th>
             <th>Sessions</th>
             <th>Branch</th>
             <th>Uncommitted</th>
@@ -77,11 +88,14 @@ function ProjectsTable() {
         </thead>
         <tbody>
           {rows.map((p) => (
-            <tr key={p.id} className={p.id === focusedId ? 'is-focused' : undefined} style={{ ['--accent' as string]: p.accent }} onClick={() => void controller?.submit(`Status on ${p.name}`, 'palette')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && void controller?.submit(`Status on ${p.name}`, 'palette')}>
+            <tr key={p.id} className={p.id === focusedId ? 'is-focused' : undefined} style={{ ['--accent' as string]: p.accent }} onClick={() => void controller?.submit(`Status on ${p.name}`, 'palette')} tabIndex={0} onKeyDown={(e) => onRowKey(e, p.name)}>
               <td className="mono">{p.activity.rank}</td>
               <td>
                 <span className="accent-bar" aria-hidden />
                 {p.name}
+              </td>
+              <td className={(p.blockers ?? []).length ? 'warn' : 'muted'}>
+                {(p.blockers ?? []).length ? <span className="clip" title={(p.blockers ?? []).join(' · ')}>{(p.blockers ?? []).join(' · ')}</span> : '—'}
               </td>
               <td className="mono" title="Claude Code sessions · Cursor agent chats">{p.activity.claudeSessions}{p.activity.cursorSessions ? ` · ${p.activity.cursorSessions}` : ''}</td>
               <td className="mono">{p.git?.branch ?? (p.exists ? 'no git' : 'missing')}</td>
