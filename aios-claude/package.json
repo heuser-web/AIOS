@@ -17,6 +17,7 @@
     "start": "npm run start -w @aios/web",
     "jarvis": "npm run build && npm run start",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "config:check": "vitest run tests/config.test.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "node scripts/e2e.mjs",

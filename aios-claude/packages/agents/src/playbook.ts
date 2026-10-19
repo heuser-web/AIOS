@@ -143,7 +143,6 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
   // ── Counsel ───────────────────────────────────────────────────────────────
   e('Counsel', 'Should I spend tomorrow on GoMojo or LifeSwitch?', 'counsel', 'A verdict from the two deadlines, not a shrug'),
   e('Counsel', "What's your honest take on running three companies at once?", 'counsel', 'The question nobody else will answer straight'),
-  e('Counsel', "Play devil's advocate on LifeStyle", 'counsel', 'The case against a fourth consumer product', 'lifestyle'),
   e('Counsel', 'Convince me to stop building and start selling', 'counsel', 'The sales-loop argument, made properly'),
   e('Counsel', 'Sanity check: is December fourteenth realistic?', 'counsel', 'Pace against the three counters'),
   e('Counsel', 'Be honest: what am I avoiding?', 'counsel', 'Reads the open questions and uncommitted work for the answer'),
@@ -182,10 +181,8 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
 
   // ── Side projects ─────────────────────────────────────────────────────────
   e('Side projects', 'Status on Cleo', 'project_status', 'Not under git: last touched, nothing else', 'cleo'),
-  e('Side projects', 'Status on LifeStyle', 'project_status', 'Branch and uncommitted work on the closet', 'lifestyle'),
   e('Side projects', 'Status on the personal website', 'project_status', 'The IS101 rubric build', 'is101'),
   e('Side projects', 'Should Cleo get any time this week?', 'counsel', 'Side project versus December', 'cleo'),
-  e('Side projects', 'Talk me out of building LifeStyle features', 'counsel', 'A fourth product against three live ventures', 'lifestyle'),
   e('Side projects', 'Should I put Cleo under git today?', 'counsel', 'Yes, and why it takes five minutes', 'cleo'),
   e('Side projects', "What's the fastest way to finish the IS101 rubric?", 'ask', 'Time-box the grade', 'is101'),
 

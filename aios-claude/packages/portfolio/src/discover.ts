@@ -151,6 +151,7 @@ export function discoverCursorProjects(config: AiosConfig, options: DiscoverOpti
       planning: PLANNING.filter((rel) => existsSync(join(w.path, rel))),
       services: [],
       source: 'cursor' as const,
+      archived: false,
     };
   });
 }

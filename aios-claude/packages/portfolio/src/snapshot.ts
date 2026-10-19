@@ -36,8 +36,9 @@ export class PortfolioService {
     this.now = options.now ?? Date.now;
   }
 
+  /** The active registry: what ranking, speech, the palette and exec may see. */
   get projects(): readonly ProjectConfig[] {
-    return this.config.projects;
+    return this.config.projects.filter((p) => !p.archived);
   }
 
   root(project: ProjectConfig | string): string {
@@ -48,9 +49,10 @@ export class PortfolioService {
 
   /** Roots that exist on disk; child processes may only run inside these. */
   allowedRoots(): string[] {
-    return this.config.projects.map((p) => expandHome(p.path)).filter((root) => existsSync(root));
+    return this.projects.map((p) => expandHome(p.path)).filter((root) => existsSync(root));
   }
 
+  /** Resolves archived projects too: an explicit id (seed memories, owner lookups) is not noise. */
   project(id: string): ProjectConfig | undefined {
     return this.config.projects.find((p) => p.id === id);
   }
@@ -60,7 +62,7 @@ export class PortfolioService {
     const haystack = ` ${normalize(text)} `;
     const squashed = haystack.replace(/\s+/g, '');
     let best: { project: ProjectConfig; length: number } | undefined;
-    for (const project of this.config.projects) {
+    for (const project of this.projects) {
       for (const name of [project.name, project.id, ...project.aliases]) {
         const needle = normalize(name);
         if (!needle) continue;
@@ -118,13 +120,21 @@ export class PortfolioService {
     const opened = new Map(listCursorWorkspaces(this.options.cursorUserDir ?? cursorUserDir()).map((w) => [w.path, w.lastOpenedAt]));
     const projects: ProjectSnapshot[] = [];
     // Bounded concurrency: a handful of repos at a time keeps git cheap.
-    const queue = [...this.config.projects];
+    const queue = [...this.projects];
     const workers = Array.from({ length: 4 }, async () => {
       for (let project = queue.shift(); project; project = queue.shift()) projects.push(await this.projectSnapshot(project, allowed, opened));
     });
     await Promise.all(workers);
-    const order = new Map(this.config.projects.map((p, i) => [p.id, i]));
-    projects.sort((a, b) => b.activity.score - a.activity.score || (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    const order = new Map(this.projects.map((p, i) => [p.id, i]));
+    const pins = new Map(this.projects.map((p) => [p.id, p.pin ?? Infinity]));
+    // Pinned registry projects first, then registry by activity; Cursor-discovered folders always rank below the registry.
+    projects.sort(
+      (a, b) =>
+        (a.source === 'cursor' ? 1 : 0) - (b.source === 'cursor' ? 1 : 0) ||
+        (pins.get(a.id) ?? Infinity) - (pins.get(b.id) ?? Infinity) ||
+        b.activity.score - a.activity.score ||
+        (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0),
+    );
     projects.forEach((project, index) => {
       project.activity.rank = index + 1;
     });

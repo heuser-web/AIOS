@@ -21,6 +21,10 @@ export const ProjectConfigSchema = z.object({
   services: z.array(z.string()).default([]),
   /** Where the project came from: listed in aios.config.json, or a folder opened in Cursor. */
   source: z.enum(['config', 'cursor']).default('config'),
+  /** Kept in the file for history, hidden from every surface (ranking, speech, palette, exec). Resolves by id only. */
+  archived: z.boolean().default(false),
+  /** Pinned projects rank first (1 = topmost) regardless of activity score. */
+  pin: z.number().int().positive().optional(),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
@@ -56,6 +60,8 @@ export const InvestingFeedConfigSchema = z.object({
   url: z.string().url(),
   /** What the account started with: "percent up" is measured from here. */
   startingEquity: z.number().positive(),
+  /** Day moves (percent) worth a spoken interruption, each announced once a day per direction. Default: 5, 3, 2. */
+  dayMarks: z.array(z.number().positive()).min(1).optional(),
 });
 
 export const SalesFeedConfigSchema = z.object({
@@ -65,6 +71,8 @@ export const SalesFeedConfigSchema = z.object({
 });
 
 export const AiosConfigSchema = z.object({
+  /** Bumped only when the file's shape changes incompatibly; `npm run config:check` validates. */
+  configVersion: z.number().int().positive().default(1),
   owner: z.string().default('Boss'),
   callsign: z.string().min(1).max(24).default('Boss'),
   projects: z.array(ProjectConfigSchema).min(1),

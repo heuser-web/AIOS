@@ -2,8 +2,6 @@ import { localDate, type PortfolioService, type SalesFeed, type SalesStage } fro
 import type { RoutineDefinition, RoutineInterrupt } from './routines';
 import { money, percent, STAGE_LABEL } from './workers/feeds';
 
-/** Day moves worth an interruption, in percent. Each is announced once a day, per direction. */
-const DAY_MARKS = [5, 3, 2, 1];
 /** Stage moves worth an interruption: a firm getting closer to paying, or lost. */
 const LOUD_STAGES: ReadonlySet<SalesStage> = new Set(['conversation', 'demo', 'pilot', 'paying', 'lost']);
 const MAX_INTERRUPTS = 3;
@@ -20,16 +18,18 @@ export function feedRoutines({ portfolio, callsign }: FeedRoutineDeps): RoutineD
   const routines: RoutineDefinition[] = [];
 
   if (investing) {
+    // Day moves worth an interruption, in percent (aios.config.json feeds.investing.dayMarks), largest first.
+    const marks = [...(investing.dayMarks ?? [5, 3, 2])].sort((a, b) => b - a);
     routines.push({
       id: 'investing-watch', title: 'Investing watch', lobe: 'operations', intervalMs: 5 * 60_000, initialDelayMs: 9_000,
-      description: 'Reads the investor account from the Investor Council API every 5 minutes and speaks up when the day moves past 1, 2, 3 or 5%.',
+      description: `Reads the investor account from the Investor Council API every 5 minutes and speaks up when the day moves past ${[...marks].reverse().join(', ')}%.`,
       run: async () => {
         const inv = await portfolio.investing(true);
         if (!inv?.ok || inv.dayPlPct === null || inv.totalPlPct === null || inv.equity === null) {
           return { status: 'warn', summary: inv?.detail ?? 'Investor account unavailable' };
         }
         const day = inv.dayPlPct;
-        const mark = DAY_MARKS.find((m) => Math.abs(day) >= m);
+        const mark = marks.find((m) => Math.abs(day) >= m);
         const interrupts: RoutineInterrupt[] = mark
           ? [{
               key: `invest-day-${localDate()}-${day >= 0 ? 'up' : 'down'}-${mark}`,

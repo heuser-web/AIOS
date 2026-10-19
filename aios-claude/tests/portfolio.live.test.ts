@@ -14,10 +14,13 @@ const lifeswitchRoot = lifeswitch ? expandHome(lifeswitch.path) : '';
 const hasLifeSwitch = Boolean(lifeswitch && existsSync(lifeswitchRoot));
 
 describe('live portfolio (read-only)', () => {
-  it('builds a snapshot of every configured project', async () => {
+  it('builds a snapshot of every active project; archived entries stay out', async () => {
     const service = new PortfolioService(config);
     const snapshot = await service.snapshot(true);
-    expect(snapshot.projects).toHaveLength(config.projects.length);
+    expect(snapshot.projects).toHaveLength(service.projects.length);
+    const archived = config.projects.filter((p) => p.archived).map((p) => p.id);
+    expect(archived.length).toBeGreaterThan(0);
+    for (const id of archived) expect(snapshot.projects.find((p) => p.id === id)).toBeUndefined();
     for (const project of snapshot.projects) expect(project.activity.rank).toBeGreaterThan(0);
     if (process.env.AIOS_PRINT) {
       for (const p of snapshot.projects) {

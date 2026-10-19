@@ -6,7 +6,7 @@ notes (`aios-site/knowledge/jarvis.md`, `aios-site/knowledge/verification.md`, `
 
 | | OpenAI build (`aios-site`) | Claude build (`aios-claude`) |
 |---|---|---|
-| **About your projects** | Generic AIOS. The demo is GoMojo, run on supplied homepage markup; it “does not contact a real website or repo.” | Reads your nine projects live (git, GSD planning, Claude session activity, services, deadlines). LifeSwitch ranks #1 because you use it most (44 sessions). |
+| **About your projects** | Generic AIOS. The demo is GoMojo, run on supplied homepage markup; it “does not contact a real website or repo.” | Reads your eight active projects live (git, GSD planning, Claude session activity, services, deadlines). LifeSwitch ranks #1 because you use it most (44 sessions). |
 | **The diagnostic demo** | Illustrative conversion proposal; approving creates a local artifact. | Real work on LifeSwitch: finds 6 env keys the code reads but the template omits, drafts a patch, proves it with `git apply --check`, then — after you authorize — runs your actual 193-test suite. |
 | **Running it** | Sites/Vinext app on Cloudflare D1 with ChatGPT sign-in; local authenticated API needs the Sites preview identity and a local D1 binding. | `npm run jarvis` → `127.0.0.1:3330`. No keys, no sign-in. |
 | **Talking to it** | Browser speech recognition behind a hold-to-speak button (Chrome sends audio to Google; Safari needs Dictation), or paid OpenAI Realtime. | Whisper on your Mac: the same in Safari and Chrome, and no audio leaves the machine. Tap the mic and talk (it stops when you pause), or hold Space. Live captions, ~0.4 s per command, project-name mis-hearings corrected. Verified with real recorded speech in Chromium. |

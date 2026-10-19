@@ -1,6 +1,6 @@
 export * from './schemas';
 export { activityScore, claudeSessionStats, encodeClaudeProjectDir } from './activity';
-export { CONFIG_FILE, findRepoRoot, loadConfig } from './config';
+export { CONFIG_FILE, findRepoRoot, loadConfig, parseConfig } from './config';
 export { cursorAgentStats, cursorUserDir, encodeCursorProjectDir, listCursorWorkspaces, type CursorWorkspace } from './cursor';
 export { discoverCursorProjects, withDiscoveredProjects, type DiscoverOptions } from './discover';
 export { FeedService, isSalesFeedUrl, readInvestorAccount, readSalesFeed } from './feeds';
