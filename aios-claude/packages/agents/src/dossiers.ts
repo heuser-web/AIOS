@@ -201,19 +201,27 @@ export const DOSSIERS: readonly Dossier[] = [
   {
     id: 'tagdata2',
     name: 'TagData2.0',
-    oneLiner: 'The shared TagData platform rebuilt as its own repo, currently growing a Curator AI assistant with Google Calendar integration.',
-    whatItIs: 'A React + Vite + TypeScript app (branch feat/AiUse) driven heavily through Cursor agents; MIGRATION_DISCOVERY.md records the split from the original TagData codebase.',
-    model: 'Shared platform work; no standalone pricing.',
-    customers: 'The owner and collaborators on the shared repository.',
-    stack: 'React + Vite, TypeScript, Tailwind; tsc -b is the check.',
-    state: 'As of 2026-10-19: active on feat/AiUse — Curator AI assistant and Google Calendar integration landed; Cursor frontend agent suite in place.',
-    northStar: 'A Curator assistant worth keeping the shared repo alive for.',
+    oneLiner: 'The shared TagData web app: a personal data vault organized around Profiles, as one Rails JSON API, two React frontends and an AWS vault-ID service.',
+    whatItIs:
+      'Four folders in one shared repository: axiel-api-main (Rails 6.1 API, PostgreSQL, Redis, Sidekiq workers, ~79 models of life records shared under fine-grained permissions), axiel-react-master (end-user dashboard, React 17 + Redux), admin-front-main (internal admin panel) and vault-infra-master (TypeScript vault-ID worker on AWS ECS, provisioned with Pulumi, fed by SQS).',
+    model: 'Stripe subscriptions with free trials, run by Sidekiq lifecycle workers.',
+    customers: 'People storing their personal records, plus collaborators they share them with.',
+    stack: 'Rails 6.1 + PostgreSQL + Redis + Sidekiq on Heroku; React 17 fronts; Node/TypeScript on AWS ECS via Pulumi.',
+    state:
+      'As of 2026-10-19: branch cursor/remove-redis-dump-rdb with 24 uncommitted files; last commit freezes time in the user-session request specs. ARCHITECTURE_OVERVIEW.md and REMEDIATION_PLAN.md map the known issues.',
+    northStar: 'Finish the branch in flight: dump.rdb out of the API repo (remediation item A2), with the session request specs green.',
     keyDates: [],
     hardRules: [],
-    openQuestions: ['Where do the Redis session specs and test isolation live? Not in this repo as of 2026-10-19.'],
-    risks: ['Long-lived feature branch (feat/AiUse) drifting from main'],
-    stance: ['Distinct from LifeSwitch: "tagdata" now means this repo, not the vault'],
-    sources: ['README.md', 'MIGRATION_DISCOVERY.md'],
+    openQuestions: ['Has dump.rdb been purged from history and any secrets it held rotated, or only deleted from HEAD?'],
+    risks: [
+      'A committed Redis snapshot (dump.rdb) keeps job payloads in git history until purged',
+      'Auth tokens kept in localStorage on both React fronts (remediation item A1, a large coordinated release)',
+    ],
+    stance: [
+      'A shared repository: stage explicit paths, and never rewrite history or force-push without the collaborators',
+      'Distinct from LifeSwitch: "tagdata" means this repo, not the vault',
+    ],
+    sources: ['ARCHITECTURE_OVERVIEW.md', 'REMEDIATION_PLAN.md'],
   },
   {
     id: 'cleo',

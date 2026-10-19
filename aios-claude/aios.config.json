@@ -31,14 +31,15 @@
     {
       "id": "tagdata2",
       "name": "TagData2.0",
-      "path": "~/TagData2.0",
-      "tagline": "Shared tag platform · Curator AI + Google Calendar · Cursor agent suite",
+      "path": "~/Tag Data shared repo/TagData2.0",
+      "tagline": "Shared repo · Rails API + Redis/Sidekiq, two React fronts, AWS vault-ID service",
       "accent": "#38BDF8",
-      "stack": ["React + Vite", "TypeScript", "Tailwind"],
-      "aliases": ["tagdata", "tag data", "tagdata two", "tag data 2.0", "curator"],
-      "docs": ["README.md", "MIGRATION_DISCOVERY.md"],
+      "stack": ["Rails 6.1 API", "PostgreSQL + Redis", "React 17", "Pulumi on AWS"],
+      "aliases": ["tagdata", "tag data", "tagdata two", "tag data 2.0", "shared repo", "axiel"],
+      "docs": ["ARCHITECTURE_OVERVIEW.md", "REMEDIATION_PLAN.md", "docs/smoke-tests.md"],
       "planning": [],
-      "tests": { "cwd": ".", "script": "lint", "label": "TypeScript build check (tsc -b)" },
+      "tests": { "cwd": "axiel-react-master", "script": "lint:check", "label": "React dashboard lint (ESLint)" },
+      "env": { "template": "axiel-react-master/.env.example", "scan": ["axiel-react-master/src"] },
       "services": []
     },
     {
