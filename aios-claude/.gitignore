@@ -1,0 +1,21 @@
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Runtime state written by the local orchestrator (memory, audit log, outbox).
+.aios/
+
+# Verification output.
+artifacts/e2e/
+
+# Secrets never leave the machine.
+.env
+.env.local
+.env.*.local
+.DS_Store
+
+# Local Whisper model cache (downloaded once).
+.cache/

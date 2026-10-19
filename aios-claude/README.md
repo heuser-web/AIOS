@@ -1,0 +1,273 @@
+# AIOS · J.A.R.V.I.S. — Claude build
+
+A voice-first mission control over **your** projects. A procedural 3D brain at the centre lights
+up as real work moves through it: the orchestrator plans, memory recalls, the research and
+coding workers read and draft against your actual repositories, and anything that executes code
+or touches a repo stops at a crimson approval gate until you authorize it by voice or click.
+
+It reads your machine, not sample data. On first load it ranks your projects by how much you
+actually work on them (Claude Code sessions + commits + recency). Today that puts **LifeSwitch**
+first: 44 sessions, the CRM Sales Core complete, the first usable sales loop due 2026‑10‑24 and the kill‑criterion date on
+2026‑12‑14 — all read live from your GSD planning files.
+
+## Run it
+
+```sh
+cd ~/Documents/ChatGPT/AIOS/aios-claude
+npm install          # once
+ollama pull gemma4:26b-mlx embeddinggemma:300m   # once: the local brain (18 GB) + memory embedder (0.6 GB)
+ollama create gemma4-aios -f models/gemma4-aios.Modelfile   # once: same weights, 16K window (~20 GB, not 27)
+npm run jarvis       # production build + server → http://127.0.0.1:3330
+```
+
+`npm run dev` also works (slower first load). Safari and Chrome both work for talking.
+No keys, accounts or cloud services are needed: your words are transcribed on this Mac by
+**Whisper** (the model, ~140 MB, downloads once into `.cache/models`), replies use your Mac's
+built-in **Daniel** (en‑GB) voice, and the model is your local Ollama: **Gemma 4 26B-A4B** (MLX
+build) for speech and code review alike, with `embeddinggemma:300m` for memory. Without them AIOS
+falls back to `gemma4:12b` / `qwen3-coder` and keyword memory. **Ctrl+C** stops the server, even with the HUD open.
+
+Why this model, measured on this 36 GB M5 Max with AIOS's own prompts (grounded answers, abstaining,
+a planted prompt injection, multi-step reasoning, code bugs): Gemma 4 26B scored 41/42 + 18/18 on the
+harder set with ~75 ms to first word and 75–100 tok/s, using 18 GB. `gemma4:12b` scored 41/42 + 15/18
+at ~300 ms and ~45 tok/s; Qwen 3.6 35B-A3B 36/42 + 12/18 in 24 GB (it misread the kill rule);
+`gpt-oss:20b` obeyed the planted injection; `qwen3-coder` said "yes" to a rule it should have refused.
+Thinking mode was 7–44 s to first word, too slow for voice.
+
+### Your first minute
+
+1. **Cold boot.** The page opens on an arc-reactor gate with a power-on self-test read from the
+   live subsystems (event stream, model route, memory, portfolio, voice, Whisper, renderer, policy
+   gate); a line stays pending until its check really resolves. Click or press any key: that one
+   gesture unlocks audio and ignites the HUD. The reticle collapses, the hit lands (flash,
+   shockwave, a synthesized sub-bass played through the same analyser that drives the brain, so
+   the bloom answers a real FFT), the cortex streams in from the dark, the rings unroll, the panels
+   materialise, and J.A.R.V.I.S. greets you. **Esc** skips it. It is off under reduced motion, can be
+   turned off in Settings → Display, and `?boot=skip` skips it once.
+2. **Tap the mic** and say *“brief me”*. It stops listening when you pause; the brain fires
+   and three sentences come back. (Or hold **Space**, speak, and let go. Or type it.)
+3. Press **Run neural diagnostic**. Watch it, for real, on LifeSwitch:
+   rank projects → plan → hybrid memory recall (amber beams) → scan the code's env reads →
+   draft a `.env.local.example` patch (live diff, right panel) → `git apply --check` →
+   **policy gate**: the rings lock crimson.
+4. Say *“Jarvis, authorize”* or press **AUTHORIZE** — your 193-test LifeSwitch unit suite runs and streams into the trace.
+5. Say *“apply the patch”* when you want it in the repo — that is a second, separate authorization.
+
+| Keys | |
+|---|---|
+| Tap the **mic** | hands-free: listens until you pause (tap again to send early) |
+| Hold **Space** or the mic | push-to-talk: release to send (works from the empty command box; interrupts J.A.R.V.I.S.) |
+| **⌘K** | command palette (every command and project action) |
+| **⌘⇧K** | global kill switch: aborts running work, voids approvals, blocks execution |
+| **/** | focus the command box · **Esc** cancel listening / stop speaking / close |
+
+Things to say: *“status on GoMojo”*, *“what should I focus on today?”*, *“how should I commit
+the Roblox kit?”*, *“review the uncommitted changes in GoMojo”*, *“research the CRM AI provider
+decision”*, *“what do you remember about the kill criterion?”*, *“remember that Reno launches
+after Vegas”*, *“forget that Reno launches after Vegas”*, *“check services”*, *“deadlines”*. Turn on **Wake word** to talk hands-free; it
+only acts on phrases that start with “Jarvis”.
+
+## What is real
+
+- **Your portfolio, live** (`packages/portfolio`): git status/log via `--no-optional-locks`
+  (never touches your index), GSD `STATE.md` position, key dates and open questions, Claude Code
+  session counts (file names only — transcripts are never opened), and health checks of the
+  services you run (Ollama, Investor Council API, Roblox Claude proxy). Projects live in
+  [`aios.config.json`](aios.config.json).
+- **Env drift → patch**: finds keys your code reads (`process.env.X`, aliases, destructuring,
+  `import.meta.env`) that the template never documents, quotes the code comment that explains
+  each one, writes a git-applicable patch into the AIOS outbox, and proves it applies.
+  On LifeSwitch it finds `CRM_AI_PROVIDER`, `CRM_AI_MODEL`, `ANTHROPIC_API_KEY`,
+  `OPENAI_API_KEY`, `SIGNATURE_PROVIDER` and `AI_SORT_MODEL` — the CRM launch checklist tells
+  you to set some of these, yet the template doesn't list them.
+- **Reviews and commit plans**: read-only diff review (credentials, conflict markers, debug
+  output, data churn, big removals) with an optional local model summary; commit plans
+  group files by area and stage **explicit paths only — never `git add -A`**.
+- **Five-tier memory** (`packages/memory`): working · episodic · semantic · procedural ·
+  archival, retrieved by meaning with a local embedding model (`embeddinggemma:300m`, vectors
+  cached in `.aios/embeddings.json`) fused by reciprocal rank (k=60) with BM25 hits that contain
+  every query term, so exact names still win. On paraphrased questions over the curated facts it
+  ranks the right one first 18/22 times (keyword + hashed vectors: 14/22). If Ollama is off it falls
+  back to BM25 + hashed vectors. 36 curated facts from your docs are re-checked against the exact
+  source line at boot (stale ones are flagged); 384 archival chunks from your READMEs, CLAUDE.md
+  and planning files are cited by `path:line`.
+- **Learns from conversation**: say something durable in passing (*“we're pushing Reno to January
+  15th”*) and J.A.R.V.I.S. files it as a dated note. The local model proposes the fact; it is kept
+  only if its quote appears word for word in what you said. *“Forget that…”* removes the note and
+  every conversation turn and episode that repeated it. Dates handed to the model carry their weekday
+  and distance (*2026-11-07 (Saturday, in 20 days)*), because local models guess calendar arithmetic.
+- **Voice that drives the brain honestly**: replies are synthesized to real audio and played
+  through a Web Audio `AnalyserNode`, so `uAudioBass` (cortex swell, core glow) and
+  `uAudioTreble` (spark speed) come from a true FFT of J.A.R.V.I.S.'s voice. Your mic is a real
+  FFT too. The browser-voice fallback exposes no audio, so it is labelled **WORD-TIMED
+  ENVELOPE** rather than passed off as FFT.
+- **Listening that works in any browser and stays on your Mac**: an AudioWorklet captures raw
+  audio, a voice-activity detector ends hands-free turns when you pause, and Whisper
+  (`base.en`, ONNX) transcribes it inside the AIOS server in ~0.4 s. Live captions appear while
+  you talk. A vocabulary layer fixes measured mis-hearings before the grammar sees them
+  (*“Gomorrah”* → GoMojo, *“roadblocks kit”* → Roblox kit, *“breathe me”* → brief me). A pill
+  above the dock always says what the mic is doing, and if it can't hear you, exactly what to fix.
+- **Vocal Brevity Law in code**: every spoken reply is cut to ≤ 3 sentences / 60 words;
+  code, lists and URLs go to the panels, never to your ears.
+- **Proactive interrupts**: background routines (service watch, repo watch, deadline watch,
+  approval reminders, memory verification) pulse the brainstem and speak up when something
+  changes — *“Pardon the interruption, Boss: the Investor Council API just stopped answering.”*,
+  a new commit landing in GoMojo, or a key date reaching 14, 7, 3, 2, 1 or 0 days.
+
+## Your other repos and live numbers
+
+- **Every folder you've opened in Cursor** joins the board at boot (`discovery.cursor` in
+  [`aios.config.json`](aios.config.json)). AIOS reads Cursor's `workspaceStorage/*/workspace.json`
+  for the folder paths and file times only — Cursor's databases and chat transcripts are never
+  opened. Discovered projects get git status, reviews, commit plans, docs in memory and GSD
+  planning; they never get a test script or a patch target (add them to `projects` by hand for
+  that). Folders inside `~/Library` (iCloud), `~/Applications` and temp space are skipped, as are
+  folders that only hold other repos. Hide one with `discovery.exclude`. Restart to pick up new ones.
+  Cursor agent chats count toward activity next to Claude Code sessions.
+- **Investor account** (`feeds.investing`): AIOS asks your running Investor Council API for
+  `/api/account` and `/api/positions` — it holds no Alpaca keys of its own. "Percent up" is
+  measured from `startingEquity` ($100,000, Alpaca's paper default; change it if you reset the
+  account to another amount). Say *"how is my investor account doing?"*. The **Investing watch**
+  routine speaks up when the day moves past 1, 2, 3 or 5%.
+- **LifeSwitch sales** (`feeds.sales`): live CRM numbers through LifeSwitch's private sales link —
+  conversations against the kill criterion and pace, the pipeline by stage, pilots, paying firms,
+  new website leads and the last 14 days of stage moves. Counts and firm names only: no people,
+  emails, phone numbers or notes. To connect it: in the CRM open **Settings ▸ Team ▸ Sales link**,
+  press **Make my sales link**, and put the link in `apps/web/.env.local` as
+  `LIFESWITCH_SALES_FEED_URL` (it is shown once; **Make a new link** or **Turn off** kills the old
+  one at once). Say *"how are LifeSwitch sales?"*. The **Sales watch** routine announces stage
+  moves to Conversation, demo, Pilot, Paying or Lost, each new conversation, and new website leads.
+  Firm names never go into model prompts; only the totals do.
+- Both show under **Apps ▸ Live numbers** in the HUD and in *"brief me"*.
+
+## Counsel, dossiers and the playbook
+
+J.A.R.V.I.S. is an advisor, not a search box. Every system prompt now carries the **counsel
+rules**: lead with a verdict, cite the fact that decides it, name the one condition that would
+change it, measure every plan against your own commitments (the kill criterion, the sales-loop
+date, the ±10% budget band, paper-only trading, never `git add -A`, Gemini banned, the CRM never
+reads vault content), prefer selling and shipping over building, concede what is right, never
+flatter, and end with one action for today.
+
+- **Counsel.** Ask for a judgement — *“Should I keep building the CRM or start selling?”*, *“Push
+  back on adding a native app before 200 subscribers”*, *“Give it to me straight: can I trust the
+  backtests?”* — and the verdict, reason and next step are spoken while the full counsel (verdict,
+  why, condition, risks, next) lands on the right panel as an amber card. Measured on this Mac:
+  about six seconds on the local model.
+- **Dossiers** (`packages/agents/src/dossiers.ts`): what each venture is, how it makes money, who
+  buys, the stack, where it stands as of 2026-10-19, its north star, key dates, the hard rules you
+  set, open questions, risks and how J.A.R.V.I.S. should push you on it. The ventures a question
+  names get their full dossier in the model's context; the rest ride along as one line each.
+- **Grounded memory.** 87 curated facts (up from 36) about LifeSwitch, GoMojo and the Investor
+  Council, each re-verified at boot against the exact line of your own documents it came from.
+- **The playbook** (`docs/JARVIS-PLAYBOOK.md`, the **Playbook** tab in the left wing, and ⌘K): 141
+  prompts tailored to your companies, filterable by venture and searchable. Every one is parsed by
+  the real command grammar in a test, so a prompt listed there is a prompt that works. *“What can
+  I ask about GoMojo?”* opens the GoMojo slice on the panel.
+
+### Neural Core v2
+
+The brain is now a brain. Over the 5,730-point cloud sits a **holographic cortex skin** generated
+from the same anatomy (19,736 vertices, gyri crests glow and sulci fall dark, a fresnel rim, energy
+veins drifting across the surface, cerebellum and brainstem included), a **plasma memory core**
+inside the temporal shells that burns with J.A.R.V.I.S.'s bass and with every recall, and
+**shockwaves** that ripple out of a lobe's hub through skin and synapses each time it fires. Every
+repository orbits the brain as a **satellite** in its accent colour, hotter with recent commits;
+the one J.A.R.V.I.S. is working on pulses and is linked to the prefrontal cortex, and clicking a
+label asks for its status. The outer telemetry ring now reads the next deadline and your live sales
+or investor numbers. All of it is uniform-driven in `useFrame` — still no React render per frame —
+and all of it fades in with the cold boot. There is no generated texture or model here: Higgsfield
+had no credits on 2026-10-19, so the skin is procedural; a generated matcap or mesh can drop into
+`brain-surface.ts` later without touching the rest.
+
+In development the server runtime retires itself when the agents code hot-reloads (`apps/web/src/server/runtime.ts`):
+every HUD reconnects, sees a new boot id and voids its approval cards, exactly as after a restart.
+
+## How it maps to the brief
+
+| Brief | Where |
+|---|---|
+| Step 1 · deps (three, R3F, drei, postprocessing, framer-motion, lucide, zustand) | `apps/web/package.json` |
+| Step 2 · Zustand neural bus (`voiceState`, `activeLobes`, `audioFrequencyData`, `pendingApprovals`, `liveTranscript`) | `apps/web/src/lib/jarvis/store.ts` (+ a mutable `brainBus` for per-frame data) |
+| Step 3 · procedural brain: dual-ellipsoid hemispheres with fissure, simplex gyri/sulci, cerebellum, brainstem, 5,730 points, 9,876 synapses, 3 counter-rotating telemetry rings, raycast lobe selection | `apps/web/src/components/jarvis/NeuralBrainCore.tsx`, `brain-geometry.ts`, `brain-shaders.ts` |
+| Neural Core v2 · holographic cortex skin (19,736 vertices, shared anatomy), plasma memory core, lobe shockwaves, project satellites with the active-project link, live telemetry ring text | `brain-surface.ts`, `SURFACE_*`/`CORE_*`/`SATELLITE_*`/`LINK_*` in `brain-shaders.ts`, `CortexSurface`/`MemoryCore`/`Satellites` in `NeuralBrainCore.tsx` |
+| Counsel (verdict-first judgement), dossiers, the 141-prompt playbook, 87 verified seed memories | `packages/agents/src/workers/counsel.ts`, `dossiers.ts`, `playbook.ts`, `seed-memories.ts`, `docs/JARVIS-PLAYBOOK.md` |
+| Region colours & thresholds (prefrontal z>0.4 cyan, left x<−0.1 emerald, right x>0.1 violet, inner core amber, y<−0.4 ice blue, crimson lock) | `classifyRegion()` in `brain-geometry.ts`, tested point by point |
+| `uAudioBass`, `uAudioTreble`, `uSystemState` mutated in `useFrame` | `NeuralBrainCore.tsx` (`Cortex`), `lib/jarvis/audio.ts` |
+| Step 4 · voice engine with adapters (server TTS, ElevenLabs, browser TTS, SpeechRecognition, OpenAI Realtime/WebRTC) | `apps/web/src/lib/jarvis/voice-engine.ts` |
+| Persona: dry wit, callsign (Boss/Sir/…), brevity law, proactive interrupts | `packages/agents/src/jarvis-persona.ts` |
+| Step 5 · orchestrator → lobes → workers → policy gate | `packages/agents/src/orchestrator.ts`, `workers/*`, `packages/policies` |
+| Step 6 · one-click diagnostic (voice briefing → lobe activation → memory beams → live diff → voice/click gate) | `packages/agents/src/demo.ts` |
+| HUD vs Workbench, top bar (status, waveform, router badge, cost ticker, ⌘⇧K), left wing (trace with ms timers + ARMS tabs), right wing (memory synapses + approval card), dock (PTT, wake word, text, ⌘K) | `apps/web/src/app/page.tsx`, `components/MissionControl.tsx`, `components/jarvis/*` |
+| Zod everywhere: commands, decisions, every streamed event, push events, API responses | `packages/agents/src/events.ts`, `status.ts`; validated on both ends |
+
+## Safety model
+
+- Binds to **127.0.0.1** only. Every API call needs a loopback `Host`, same-origin
+  `Origin`/`Sec-Fetch-Site`, and a per-boot token embedded in the page (defeats CSRF and DNS
+  rebinding). Security headers forbid framing.
+- Tools are registered with a tier and **unknown tools are denied**:
+  `AUTO` (read-only) · `SCOPED` (AIOS sandbox: outbox, memory) · `APPROVAL_REQUIRED`
+  (`tests.run`, `patch.apply`). Approvals are single-use, expire, and bind to a SHA-256 of the
+  exact arguments you were shown; replays and mismatches are refused and audited.
+- Child processes: only `git` and `npm`, no shell, inside registered project roots, in their
+  own process group (timeouts and the kill switch stop the whole tree), with a minimal
+  environment so no keys leak into your tests.
+- Never reads real `.env` files, keys or certificates. Audit log (`.aios/audit.jsonl`) is
+  append-only and redacted.
+- Cloud models are **opt-in** (`AIOS_CLOUD_PROVIDER`) and capped per server session by a
+  worst-case reservation (`AIOS_SESSION_BUDGET_USD`, default $0.50). Claude defaults to
+  `claude-opus-5-5` at low effort with server-side refusal fallback. Local inference costs $0
+  and the cost ticker says so.
+
+## Configure
+
+- **Projects / services**: [`aios.config.json`](aios.config.json) — paths, docs to index, GSD
+  planning files, the one npm script AIOS may run per project, env template + scan dirs.
+- **Cursor discovery and live feeds**: `discovery` and `feeds` in the same file; the sales link
+  goes in `apps/web/.env.local` as `LIFESWITCH_SALES_FEED_URL`.
+- **Optional keys**: copy [`.env.example`](.env.example) to `apps/web/.env.local`
+  (Anthropic or OpenAI cloud route, ElevenLabs voice, OpenAI Realtime).
+- **Settings panel** (⚙): callsign (Boss, Sir, Ma'am, Chief, Captain, Roman or custom), macOS voice,
+  speaking rate, speech engine, **speech recognition** (Auto / Local Whisper / browser),
+  **microphone**, proactive voice, reduced motion, low-power brain.
+
+### If J.A.R.V.I.S. can't hear you
+
+The pill above the dock names the problem. The usual fixes:
+- **Blocked mic**: allow it for `127.0.0.1` (the mic icon in Chrome's address bar, or Safari ▸
+  Settings for This Website ▸ Microphone), and make sure your browser is switched on under
+  System Settings ▸ Privacy & Security ▸ Microphone.
+- **Silent mic**: pick the right input in ⚙ ▸ Speech recognition ▸ Microphone (or System
+  Settings ▸ Sound ▸ Input).
+- **After an update**: restart the server (`Ctrl+C`, then `npm run jarvis`) and reload the page.
+
+## Verify
+
+```sh
+npm run typecheck   # strict TS across all packages and the app
+npm test            # 117 tests: policies, memory, grammar, brevity, parsers, geometry, voice
+                    # (WAV, resampling, voice-activity detection, mis-hearing fixes), a hermetic
+                    # end-to-end run on a throwaway repo, and live runs on your repos and on
+                    # real speech through local Whisper
+npm run build
+AIOS_DATA_DIR=$(mktemp -d) npm start &   # throwaway state: the e2e run drafts a real patch
+npm run e2e               # 20 checks in real Chromium + screenshots in artifacts/e2e/, including
+                          # the full voice loop: a recorded "Jarvis, brief me." played into a fake
+                          # mic → Whisper → answer, by tapping the mic and by holding Space
+```
+
+## Limits, plainly
+
+- Local Whisper is English-only (`base.en`, chosen over `small.en`, which measured 3× slower and no
+  more accurate on these commands; override with `AIOS_WHISPER_MODEL`). The browser recognizer
+  remains an option in Settings (Chrome sends audio to Google; Safari to Apple and needs
+  Dictation on). Typing always works. OpenAI Realtime and ElevenLabs are implemented but
+  **unverified here** (no keys were used).
+- The routine scheduler is in-process and runs while a HUD is open — not Inngest.
+- Memory search needs `embeddinggemma:300m` pulled for retrieval by meaning (else hashed n-grams); pgvector isn't used.
+- Model weights don't change from use: “learning” is the memory layer above, not fine-tuning.
+- Single-user and local by design; there is no hosted/multi-user mode.
+- The console shows one `THREE.Clock` deprecation warning that comes from inside React Three Fiber.
+
+State lives in `.aios/` (memory, audit log, outbox, announced interrupts) — delete it to start fresh.

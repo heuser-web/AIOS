@@ -1,0 +1,270 @@
+import { z } from 'zod';
+
+/** Isomorphic contracts for portfolio data (safe to import in the browser). */
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
+
+export const ProjectConfigSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  name: z.string().min(1).max(60),
+  path: z.string().min(1),
+  tagline: z.string().max(160),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  stack: z.array(z.string()).default([]),
+  aliases: z.array(z.string()).default([]),
+  /** Docs (relative to the project root) ingested into archival memory. */
+  docs: z.array(z.string()).default(['README.md']),
+  /** GSD STATE.md files whose position, key dates and open questions are tracked. */
+  planning: z.array(z.string()).default([]),
+  tests: z.object({ cwd: z.string().default('.'), script: z.string().regex(/^[\w:.-]+$/), label: z.string().optional() }).optional(),
+  env: z.object({ template: z.string(), scan: z.array(z.string()).min(1) }).optional(),
+  services: z.array(z.string()).default([]),
+  /** Where the project came from: listed in aios.config.json, or a folder opened in Cursor. */
+  source: z.enum(['config', 'cursor']).default('config'),
+});
+export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
+
+export const ServiceConfigSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  name: z.string(),
+  url: z.string().url(),
+  project: z.string().optional(),
+  kind: z.enum(['http', 'ollama']).default('http'),
+  /** Dev servers you start by hand: show them idle instead of raising an alarm. */
+  alertOnDown: z.boolean().default(true),
+});
+export type ServiceConfig = z.infer<typeof ServiceConfigSchema>;
+
+export const DeadlineConfigSchema = z.object({
+  id: z.string(),
+  project: z.string(),
+  label: z.string(),
+  date: isoDate,
+  approximate: z.boolean().default(false),
+});
+
+export const DiscoveryConfigSchema = z.object({
+  /** Every folder opened in Cursor becomes a read-only project (git, docs, planning). */
+  cursor: z.boolean().default(false),
+  /** Folders (~ allowed) never added, with everything inside them. */
+  exclude: z.array(z.string()).default([]),
+});
+
+export const InvestingFeedConfigSchema = z.object({
+  project: z.string(),
+  /** Base URL of the Investor Council API; only GET /api/account and /api/positions are called. */
+  url: z.string().url(),
+  /** What the account started with: "percent up" is measured from here. */
+  startingEquity: z.number().positive(),
+});
+
+export const SalesFeedConfigSchema = z.object({
+  project: z.string(),
+  /** Env var holding the private sales link. The link carries a token, so it never goes in this file. */
+  urlEnv: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
+});
+
+export const AiosConfigSchema = z.object({
+  owner: z.string().default('Boss'),
+  callsign: z.string().min(1).max(24).default('Boss'),
+  projects: z.array(ProjectConfigSchema).min(1),
+  services: z.array(ServiceConfigSchema).default([]),
+  deadlines: z.array(DeadlineConfigSchema).default([]),
+  discovery: DiscoveryConfigSchema.default({}),
+  feeds: z.object({ investing: InvestingFeedConfigSchema.optional(), sales: SalesFeedConfigSchema.optional() }).default({}),
+});
+export type AiosConfig = z.infer<typeof AiosConfigSchema>;
+
+export const GitFileKindSchema = z.enum(['modified', 'added', 'deleted', 'renamed', 'copied', 'untracked', 'conflicted', 'typechange']);
+export type GitFileKind = z.infer<typeof GitFileKindSchema>;
+
+export const GitCountsSchema = z.object({
+  modified: z.number(),
+  added: z.number(),
+  deleted: z.number(),
+  renamed: z.number(),
+  copied: z.number(),
+  untracked: z.number(),
+  conflicted: z.number(),
+  typechange: z.number(),
+});
+export type GitCounts = z.infer<typeof GitCountsSchema>;
+
+export const GitSnapshotSchema = z.object({
+  isRepo: z.boolean(),
+  branch: z.string().nullable(),
+  upstream: z.string().nullable(),
+  ahead: z.number(),
+  behind: z.number(),
+  dirty: z.number(),
+  counts: GitCountsSchema,
+  files: z.array(z.object({ path: z.string(), kind: GitFileKindSchema, staged: z.boolean() })),
+  lastCommit: z.object({ hash: z.string(), short: z.string(), author: z.string(), date: z.string(), subject: z.string() }).nullable(),
+  commits30d: z.number(),
+  remote: z.string().nullable(),
+});
+export type GitSnapshot = z.infer<typeof GitSnapshotSchema>;
+
+export const KeyDateSchema = z.object({ label: z.string(), date: isoDate, approximate: z.boolean(), line: z.number() });
+export const PlanningSnapshotSchema = z.object({
+  file: z.string(),
+  milestone: z.string().optional(),
+  status: z.string().optional(),
+  percent: z.number().optional(),
+  completedPhases: z.number().optional(),
+  totalPhases: z.number().optional(),
+  lastActivity: z.string().optional(),
+  currentFocus: z.string().optional(),
+  phase: z.string().optional(),
+  stoppedAt: z.string().optional(),
+  keyDates: z.array(KeyDateSchema),
+  openQuestions: z.array(z.object({ text: z.string(), line: z.number() })),
+});
+export type PlanningSnapshot = z.infer<typeof PlanningSnapshotSchema>;
+
+export const ActivitySchema = z.object({
+  claudeSessions: z.number(),
+  lastSessionAt: z.number().nullable(),
+  /** Cursor agent chats kept for this folder, and when Cursor last had it open. */
+  // Defaults keep a HUD talking to a server from before Cursor discovery.
+  cursorSessions: z.number().default(0),
+  lastCursorAt: z.number().nullable().default(null),
+  lastTouchedAt: z.number().nullable(),
+  score: z.number(),
+  rank: z.number(),
+});
+export type Activity = z.infer<typeof ActivitySchema>;
+
+export const ProjectSnapshotSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  tagline: z.string(),
+  accent: z.string(),
+  stack: z.array(z.string()),
+  path: z.string(),
+  exists: z.boolean(),
+  git: GitSnapshotSchema.nullable(),
+  planning: z.array(PlanningSnapshotSchema),
+  activity: ActivitySchema,
+  hasTests: z.boolean(),
+  hasEnvCheck: z.boolean(),
+  services: z.array(z.string()),
+  source: z.enum(['config', 'cursor']).default('config'),
+});
+export type ProjectSnapshot = z.infer<typeof ProjectSnapshotSchema>;
+
+export const ServiceHealthSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  url: z.string(),
+  project: z.string().optional(),
+  ok: z.boolean(),
+  alertOnDown: z.boolean(),
+  httpStatus: z.number().nullable(),
+  latencyMs: z.number().nullable(),
+  detail: z.string().optional(),
+  checkedAt: z.number(),
+});
+export type ServiceHealth = z.infer<typeof ServiceHealthSchema>;
+
+export const DeadlineSchema = z.object({
+  id: z.string(),
+  project: z.string(),
+  projectName: z.string(),
+  label: z.string(),
+  date: isoDate,
+  approximate: z.boolean(),
+  daysLeft: z.number(),
+  source: z.string().optional(),
+});
+export type Deadline = z.infer<typeof DeadlineSchema>;
+
+export const InvestorPositionSchema = z.object({
+  symbol: z.string(),
+  marketValue: z.number(),
+  unrealizedPl: z.number(),
+  unrealizedPlPct: z.number(),
+  changeTodayPct: z.number(),
+});
+
+export const InvestorSnapshotSchema = z.object({
+  project: z.string(),
+  ok: z.boolean(),
+  checkedAt: z.number(),
+  /** Why it failed, in words fit to speak. */
+  detail: z.string().optional(),
+  equity: z.number().nullable(),
+  lastEquity: z.number().nullable(),
+  cash: z.number().nullable(),
+  dayPl: z.number().nullable(),
+  dayPlPct: z.number().nullable(),
+  startingEquity: z.number(),
+  totalPl: z.number().nullable(),
+  totalPlPct: z.number().nullable(),
+  positions: z.array(InvestorPositionSchema),
+});
+export type InvestorSnapshot = z.infer<typeof InvestorSnapshotSchema>;
+
+export const SALES_STAGES = ['lead', 'contacted', 'conversation', 'demo', 'pilot', 'paying', 'parked', 'lost'] as const;
+const SalesStageSchema = z.enum(SALES_STAGES);
+export type SalesStage = z.infer<typeof SalesStageSchema>;
+
+/** LifeSwitch's private sales link, version 1 (lib/crm/sales-feed.ts in that repo). */
+export const SalesFeedSchema = z.object({
+  version: z.literal(1),
+  generatedAt: z.string(),
+  today: isoDate,
+  tz: z.string(),
+  member: z.string(),
+  killCriterion: z.object({
+    deadline: isoDate,
+    startDate: isoDate,
+    daysLeft: z.number(),
+    conversations: z.object({
+      total: z.number(), target: z.number(), attorneys: z.number(), advisors: z.number(),
+      behindBy: z.number(), neededPerWeek: z.number(), recentPerWeek: z.number(), pace: z.string(),
+    }),
+    pilot: z.object({
+      best: z.number(), target: z.number(),
+      firms: z.array(z.object({ name: z.string(), status: z.string(), clientsConnected: z.number(), targetClients: z.number() })),
+    }),
+    paying: z.object({ count: z.number(), target: z.number(), monthlyUsd: z.number(), firms: z.array(z.string()) }),
+  }),
+  pipeline: z.record(SalesStageSchema, z.number()),
+  touches: z.object({ thisWeek: z.number(), total: z.number() }),
+  mine: z.object({
+    weekStart: isoDate,
+    conversations: z.object({ done: z.number(), target: z.number() }),
+    touches: z.object({ done: z.number(), target: z.number() }),
+  }),
+  inbound: z.object({ newLeads: z.number() }),
+  recentMoves: z.array(z.object({ id: z.number(), firm: z.string(), from: SalesStageSchema.nullable(), to: SalesStageSchema, at: z.string(), by: z.string().nullable() })),
+});
+export type SalesFeed = z.infer<typeof SalesFeedSchema>;
+
+export const SalesSnapshotSchema = z.object({
+  project: z.string(),
+  ok: z.boolean(),
+  checkedAt: z.number(),
+  detail: z.string().optional(),
+  feed: SalesFeedSchema.nullable(),
+});
+export type SalesSnapshot = z.infer<typeof SalesSnapshotSchema>;
+
+export const FeedsSnapshotSchema = z.object({
+  /** null: not configured in aios.config.json. */
+  investing: InvestorSnapshotSchema.nullable(),
+  sales: SalesSnapshotSchema.nullable(),
+});
+export type FeedsSnapshot = z.infer<typeof FeedsSnapshotSchema>;
+
+export const PortfolioSnapshotSchema = z.object({
+  generatedAt: z.number(),
+  owner: z.string(),
+  callsign: z.string(),
+  projects: z.array(ProjectSnapshotSchema),
+  services: z.array(ServiceHealthSchema),
+  deadlines: z.array(DeadlineSchema),
+  feeds: FeedsSnapshotSchema.default({ investing: null, sales: null }),
+});
+export type PortfolioSnapshot = z.infer<typeof PortfolioSnapshotSchema>;

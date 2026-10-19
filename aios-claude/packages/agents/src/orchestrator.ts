@@ -1,0 +1,384 @@
+import { randomUUID } from 'node:crypto';
+import { localStamp } from '@aios/portfolio';
+import type { ApprovalCard, CommandRequest, DecisionRequest, RoutePreference } from './events';
+import { portfolioContext, projectName, type AgentDeps, type Resume, type RunEnv } from './context';
+import { annotateDates } from './dates';
+import { runDiagnostic } from './demo';
+import { dossierContext, dossiersMentioned } from './dossiers';
+import { COMMAND_EXAMPLES, parseIntent, type Intent, type IntentKind } from './intents';
+import { buildSystemPrompt } from './jarvis-persona';
+import { RunCancelled, RunScope, type Emit } from './scope';
+import { brief, deadlines, focus, projectStatus, readSnapshot, services } from './workers/briefing';
+import { applyPatch, commitPlan, envDrift, reviewChanges } from './workers/coding';
+import { investing, sales } from './workers/feeds';
+import { forget, learn, recall, remember, retrieve } from './workers/memory';
+import { runTests } from './workers/operations';
+import { research } from './workers/research';
+import { counsel, playbook } from './workers/counsel';
+
+interface PendingDecision {
+  card: ApprovalCard;
+  resume: Resume;
+  runId: string;
+  callsign: string;
+  route: RoutePreference;
+  createdAt: number;
+  reminded: boolean;
+}
+
+interface ActiveRun {
+  runId: string;
+  intent: IntentKind;
+  startedAt: number;
+  controller: AbortController;
+}
+
+const CONTROL: ReadonlySet<IntentKind> = new Set(['approve', 'deny', 'cancel', 'kill']);
+const UNJOURNALED: ReadonlySet<IntentKind> = new Set(['help', 'cancel', 'kill', 'approve', 'deny', 'ask', 'memory_search', 'investing', 'sales', 'playbook']);
+
+function newRunId(): string {
+  return `run_${Date.now().toString(36)}${randomUUID().slice(0, 6)}`;
+}
+
+/**
+ * The Central Orchestrator. Parses every voice or text command through one
+ * grammar, plans, routes work to the coding / research / memory / operations
+ * workers, and parks approval-gated work until the owner decides.
+ */
+export class Orchestrator {
+  private active: ActiveRun | null = null;
+  private readonly pending = new Map<string, PendingDecision>();
+  private lastProject: string | null = null;
+
+  constructor(private readonly deps: AgentDeps) {
+    deps.gateway.killSwitch.subscribe((state) => {
+      if (!state.engaged) return;
+      this.active?.controller.abort(new Error('Kill switch engaged'));
+      deps.gateway.revokeAll('kill switch engaged');
+      this.pending.clear();
+    });
+  }
+
+  activeRun(): { runId: string; intent: IntentKind; startedAt: number } | null {
+    return this.active ? { runId: this.active.runId, intent: this.active.intent, startedAt: this.active.startedAt } : null;
+  }
+
+  pendingApprovals(): ApprovalCard[] {
+    const live = new Set(this.deps.gateway.pending().map((card) => card.id));
+    for (const [id, entry] of this.pending) if (!live.has(id) || entry.card.expiresAt < Date.now()) this.pending.delete(id);
+    return [...this.pending.values()].map((entry) => entry.card);
+  }
+
+  /** Approvals waiting longer than `ms` that have not been reminded yet (marks them reminded). */
+  takeStaleApprovals(ms: number): Array<{ card: ApprovalCard; label: string }> {
+    const now = Date.now();
+    const stale: Array<{ card: ApprovalCard; label: string }> = [];
+    this.pendingApprovals();
+    for (const entry of this.pending.values()) {
+      if (!entry.reminded && now - entry.createdAt >= ms) {
+        entry.reminded = true;
+        stale.push({ card: entry.card, label: entry.resume.label });
+      }
+    }
+    return stale;
+  }
+
+  cancel(runId?: string): boolean {
+    if (!this.active || (runId && this.active.runId !== runId)) return false;
+    this.active.controller.abort(new RunCancelled());
+    return true;
+  }
+
+  async run(request: CommandRequest, emit: Emit, signal: AbortSignal): Promise<void> {
+    const { gateway, config, portfolio } = this.deps;
+    const callsign = request.callsign ?? config.callsign;
+    const route = request.route ?? 'auto';
+    const intent = parseIntent(request.text, { findProject: (text) => portfolio.findProject(text)?.id });
+
+    if (intent.kind === 'approve' || intent.kind === 'deny' || (intent.kind === 'cancel' && !this.active && this.pendingApprovals().length > 0)) {
+      const waiting = this.pendingApprovals();
+      if (waiting.length === 1) {
+        const card = waiting[0] as ApprovalCard;
+        const decision = intent.kind === 'approve' ? 'approve' : 'deny';
+        return this.decide({ approvalId: card.id, argsHash: card.argsHash, decision, source: request.source === 'voice' ? 'voice' : 'text', callsign }, emit, signal);
+      }
+      return this.quick(request, intent, emit, callsign, waiting.length === 0
+        ? `Nothing is waiting for your authorization, ${callsign}.`
+        : `${waiting.length} actions are waiting, ${callsign}; press the card you mean.`);
+    }
+    if (intent.kind === 'cancel') {
+      const stopped = this.cancel();
+      return this.quick(request, intent, emit, callsign, stopped ? `Stopping, ${callsign}.` : `Nothing is running, ${callsign}.`);
+    }
+    if (intent.kind === 'kill') {
+      if (intent.engage) gateway.killSwitch.engage('Voice command');
+      else gateway.killSwitch.release();
+      return this.quick(request, intent, emit, callsign, intent.engage
+        ? `Kill switch engaged, ${callsign}. Everything is stopped and nothing new runs until you release it.`
+        : `Kill switch released. Back to work, ${callsign}.`);
+    }
+    if (gateway.killSwitch.engaged) {
+      return this.quick(request, intent, emit, callsign, `The kill switch is engaged, ${callsign}. Release it with Command-Shift-K before I run anything.`);
+    }
+    if (this.active && !CONTROL.has(intent.kind)) {
+      return this.quick(request, intent, emit, callsign, `One moment, ${callsign} — I'm mid-task. Say “cancel” if you'd like me to stop.`);
+    }
+
+    const runId = newRunId();
+    const controller = new AbortController();
+    const forward = () => controller.abort(new RunCancelled());
+    signal.addEventListener('abort', forward, { once: true });
+    const startedAt = Date.now();
+    this.active = { runId, intent: intent.kind, startedAt, controller };
+    const scope = new RunScope(runId, emit, controller.signal, gateway, callsign);
+    let awaiting = false;
+    const env: RunEnv = {
+      ...this.deps,
+      scope,
+      callsign,
+      route,
+      awaitDecision: (card, resume) => {
+        awaiting = true;
+        this.pending.set(card.id, { card, resume, runId, callsign, route, createdAt: Date.now(), reminded: false });
+      },
+    };
+    scope.send({ type: 'run', runId, command: request.text, intent: intent.kind, source: request.source, startedAt });
+    let ok = true;
+    try {
+      await this.dispatch(env, intent);
+    } catch (error) {
+      ok = false;
+      if (error instanceof RunCancelled || controller.signal.aborted) {
+        scope.say(gateway.killSwitch.engaged ? `Halted by the kill switch, ${callsign}.` : `Stopped, ${callsign}.`);
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        scope.send({ type: 'error', runId, message: message.slice(0, 900), recoverable: true });
+        scope.say(`Something went sideways, ${callsign}: ${message.slice(0, 120)}.`);
+      }
+    } finally {
+      signal.removeEventListener('abort', forward);
+      if (this.active?.runId === runId) this.active = null;
+    }
+    scope.send({ type: 'done', runId, ok, durationMs: Date.now() - startedAt, ...(awaiting ? { awaiting: 'approval' as const } : {}) });
+    const target = 'project' in intent ? intent.project : undefined;
+    this.journal(request.text, intent.kind, scope.spoken, runId, target);
+  }
+
+  /** Resolves an approval card and continues its run on this stream. */
+  async decide(request: DecisionRequest, emit: Emit, signal: AbortSignal): Promise<void> {
+    const { gateway, config } = this.deps;
+    const entry = this.pending.get(request.approvalId);
+    const runId = entry?.runId ?? newRunId();
+    const callsign = request.callsign ?? entry?.callsign ?? config.callsign;
+    const controller = new AbortController();
+    const forward = () => controller.abort(new RunCancelled());
+    signal.addEventListener('abort', forward, { once: true });
+    const scope = new RunScope(runId, emit, controller.signal, gateway, callsign);
+    const startedAt = Date.now();
+
+    if (!entry || entry.card.argsHash !== request.argsHash) {
+      // Let the gateway adjudicate so unknown, replayed, expired and mismatched decisions are audited.
+      const verdict = await gateway.decide(request.approvalId, request.decision, request.argsHash);
+      const reason = verdict.status === 'denied' ? verdict.reason : 'That authorization is no longer valid.';
+      scope.send({ type: 'approval_resolved', runId, approvalId: request.approvalId, decision: 'expired' });
+      scope.say(`${reason} Nothing ran, ${callsign}.`);
+      scope.send({ type: 'done', runId, ok: false, durationMs: Date.now() - startedAt });
+      signal.removeEventListener('abort', forward);
+      return;
+    }
+    this.pending.delete(request.approvalId);
+    const env: RunEnv = {
+      ...this.deps,
+      scope,
+      callsign,
+      route: entry.route,
+      awaitDecision: (card, resume) => {
+        this.pending.set(card.id, { card, resume, runId, callsign, route: entry.route, createdAt: Date.now(), reminded: false });
+      },
+    };
+    if (!this.active) this.active = { runId, intent: 'approve', startedAt, controller };
+    let ok = true;
+    try {
+      if (request.decision === 'deny') {
+        await gateway.decide(request.approvalId, 'deny', request.argsHash);
+        scope.send({ type: 'approval_resolved', runId, approvalId: request.approvalId, decision: 'denied' });
+        await entry.resume.onDeny(env);
+      } else {
+        scope.send({ type: 'approval_resolved', runId, approvalId: request.approvalId, decision: 'approved' });
+        await entry.resume.onApprove(env, { id: request.approvalId, argsHash: request.argsHash });
+      }
+    } catch (error) {
+      ok = false;
+      if (error instanceof RunCancelled || controller.signal.aborted) scope.say(`Stopped, ${callsign}.`);
+      else {
+        const message = error instanceof Error ? error.message : String(error);
+        scope.send({ type: 'error', runId, message: message.slice(0, 900), recoverable: true });
+        scope.say(`That failed, ${callsign}: ${message.slice(0, 120)}.`);
+      }
+    } finally {
+      signal.removeEventListener('abort', forward);
+      if (this.active?.runId === runId && this.active.controller === controller) this.active = null;
+    }
+    scope.phase('IDLE');
+    scope.send({ type: 'done', runId, ok, durationMs: Date.now() - startedAt });
+    this.journal(`${request.decision === 'approve' ? 'Authorized' : 'Denied'} ${entry.resume.label}`, 'decision', scope.spoken, runId, entry.card.project);
+  }
+
+  /** A one-line reply that needs no plan (control words, refusals while busy). */
+  private quick(request: CommandRequest, intent: Intent, emit: Emit, callsign: string, text: string): void {
+    const runId = newRunId();
+    const scope = new RunScope(runId, emit, new AbortController().signal, this.deps.gateway, callsign);
+    const startedAt = Date.now();
+    scope.send({ type: 'run', runId, command: request.text, intent: intent.kind, source: request.source, startedAt });
+    scope.say(text);
+    scope.send({ type: 'done', runId, ok: true, durationMs: Date.now() - startedAt });
+  }
+
+  private async resolveProject(env: RunEnv, explicit: string | undefined, need: 'git' | 'env' | 'tests' | 'patch'): Promise<string> {
+    const { portfolio, outbox } = this.deps;
+    const fits = (id: string) => {
+      const p = portfolio.project(id);
+      if (!p) return false;
+      if (need === 'env') return Boolean(p.env);
+      if (need === 'tests') return Boolean(p.tests);
+      if (need === 'patch') return Boolean(outbox.latest(id));
+      return true;
+    };
+    if (explicit) return explicit;
+    if (this.lastProject && fits(this.lastProject)) return this.lastProject;
+    const snapshot = await portfolio.snapshot();
+    const ranked = snapshot.projects.map((p) => p.id).filter((id) => fits(id) && (need !== 'git' || snapshot.projects.find((p) => p.id === id)?.git));
+    const chosen = ranked[0] ?? portfolio.projects[0]?.id ?? 'unknown';
+    env.scope.step('orchestrator', `No project named — using ${projectName(env, chosen)}`, { detail: 'Most recent project in this conversation, else your most active one' }).done();
+    return chosen;
+  }
+
+  private async dispatch(env: RunEnv, intent: Intent): Promise<void> {
+    // The project in focus carries over: "status on GoMojo" then "review the changes".
+    const track = (id: string) => {
+      this.lastProject = id;
+      return id;
+    };
+    switch (intent.kind) {
+      case 'diagnostic':
+        return runDiagnostic(env);
+      case 'brief':
+        return brief(env);
+      case 'focus':
+        return focus(env);
+      case 'project_status':
+        return projectStatus(env, track(intent.project));
+      case 'deadlines':
+        return deadlines(env, intent.project);
+      case 'services':
+        return services(env);
+      case 'investing':
+        return investing(env);
+      case 'sales':
+        return sales(env);
+      case 'memory_search':
+        return recall(env, intent.query);
+      case 'remember':
+        return remember(env, intent.note, intent.project);
+      case 'forget':
+        return forget(env, intent.query);
+      case 'research':
+        return research(env, intent.query, intent.project);
+      case 'review_changes':
+        return reviewChanges(env, track(await this.resolveProject(env, intent.project, 'git')));
+      case 'env_drift':
+        return envDrift(env, track(await this.resolveProject(env, intent.project, 'env')));
+      case 'run_tests':
+        return runTests(env, track(await this.resolveProject(env, intent.project, 'tests')));
+      case 'commit_plan':
+        return commitPlan(env, track(await this.resolveProject(env, intent.project, 'git')));
+      case 'apply_patch':
+        return applyPatch(env, track(await this.resolveProject(env, intent.project, 'patch')));
+      case 'help':
+        return help(env);
+      case 'playbook':
+        return playbook(env, intent.project);
+      case 'counsel':
+        return counsel(env, intent.question, intent.project ? track(intent.project) : this.lastProject ?? undefined);
+      case 'ask':
+        return ask(env, intent.question, this.lastProject ?? undefined);
+      case 'approve':
+      case 'deny':
+      case 'cancel':
+      case 'kill':
+        return;
+    }
+  }
+
+  /** Working memory for the conversation, episodic memory for what AIOS did. */
+  private journal(command: string, kind: IntentKind | 'decision', spoken: string[], runId: string, project?: string): void {
+    const { memory } = this.deps;
+    const reply = spoken.join(' ').trim();
+    // A forget turn repeats what was forgotten, so it is not kept even as conversation.
+    if (!reply || kind === 'forget') return;
+    const now = Date.now();
+    memory.upsert({ id: `wrk_${runId}_${now.toString(36)}`, tier: 'working', text: `Owner: ${command}\nJ.A.R.V.I.S.: ${reply}`.slice(0, 2000), tags: ['conversation', kind], createdAt: now });
+    const working = memory.list({ tier: 'working' });
+    for (const stale of working.slice(24)) memory.remove(stale.id);
+    if (kind !== 'decision' && UNJOURNALED.has(kind)) return;
+    const target = project ?? this.lastProject ?? undefined;
+    const stamp = localStamp(new Date(now));
+    memory.upsert({
+      id: `epi_${runId}_${now.toString(36)}`,
+      tier: 'episodic',
+      title: `${kind.replace(/_/g, ' ')}${target ? ` · ${projectName(this.deps, target)}` : ''}`,
+      text: `${stamp} — ${command}: ${reply}`.slice(0, 2000),
+      tags: [kind],
+      createdAt: now,
+      ...(target ? { project: target } : {}),
+    });
+    this.deps.persistMemory();
+  }
+}
+
+async function help(env: RunEnv): Promise<void> {
+  const { scope, callsign } = env;
+  scope.lobe('orchestrator', 0.8, 'Capabilities');
+  scope.artifact({ kind: 'checklist', title: 'What you can say', body: COMMAND_EXAMPLES.map((c) => `“${c.say}” — ${c.hint}`).join('\n') });
+  scope.say(`I can brief you, report on the investor account and LifeSwitch sales, run the neural diagnostic, review or plan commits for any project, audit env templates, research your documents, and run tests once you authorize them, ${callsign}. Everything I understand is in the command palette — Command-K.`);
+}
+
+async function ask(env: RunEnv, question: string, lastProject?: string): Promise<void> {
+  const { scope, callsign, router, memory, config, portfolio } = env;
+  scope.phase('THINKING');
+  scope.lobe('orchestrator', 1, 'Open question');
+  const plan = scope.step('orchestrator', 'Plan: open question', { detail: 'Dossiers → recall → portfolio context → routed model' });
+  const hits = await retrieve(env, question, { limit: 6, parentId: plan.id });
+  const snapshot = await readSnapshot(env, plan.id);
+  // The ventures the question names get their full dossier; the one in conversation gets it too.
+  const focus = dossiersMentioned(question, (t) => portfolio.findProject(t)?.id);
+  if (!focus.length && lastProject) focus.push(lastProject);
+  plan.done(focus.length ? `Dossier: ${focus.join(', ')}` : 'Compact dossiers');
+  const conversation = memory.list({ tier: 'working', limit: 6 }).reverse().map((r) => r.text).join('\n');
+  const context = annotateDates([
+    `Ventures (dossiers written 2026-10-19):\n${dossierContext({ focus, budgetChars: focus.length ? 8_500 : 4_500 })}`,
+    snapshot ? `Live portfolio:\n${portfolioContext(snapshot)}` : '',
+    hits.length ? `Memories:\n${hits.map((h) => `- (${h.record.tier}${h.record.project ? `, ${h.record.project}` : ''}) ${h.record.text.slice(0, 400)}`).join('\n')}` : '',
+    conversation ? `Recent conversation:\n${conversation}` : '',
+  ].filter(Boolean).join('\n\n'));
+  const task = question.split(/\s+/).length > 14 || /\b(?:why|how|plan|strategy|compare|should|recommend|explain|summari[sz]e|draft|write)\b/i.test(question) ? 'reason' : 'voice';
+  const step = scope.step('orchestrator', 'Compose answer', { detail: task === 'reason' ? 'Reasoning route' : 'Voice route' });
+  const completion = await router.complete(
+    task,
+    [
+      { role: 'system', content: buildSystemPrompt({ callsign, owner: config.owner }) },
+      { role: 'user', content: `CONTEXT:\n${context}\n\nOWNER: ${question}` },
+    ],
+    { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t), maxTokens: task === 'reason' ? 440 : 240 },
+  );
+  if (!completion) {
+    step.skip(router.lastRoute?.reason ?? 'No model online');
+    scope.say(`I don't have a language model online for open questions, ${callsign} — start Ollama or set a cloud key. Meanwhile I can brief you, research your documents, or run the diagnostic.`);
+    return;
+  }
+  step.done(completion.route.label);
+  scope.model(completion.route);
+  scope.cost(completion.usd, completion.inputTokens, completion.outputTokens, completion.route.model, completion.local);
+  scope.say(completion.text || `I'm afraid I drew a blank, ${callsign}.`);
+  if (env.route !== 'deterministic') await learn(env, question);
+}

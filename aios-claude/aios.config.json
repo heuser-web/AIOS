@@ -1,0 +1,147 @@
+{
+  "owner": "Roman",
+  "callsign": "Boss",
+  "projects": [
+    {
+      "id": "lifeswitch",
+      "name": "LifeSwitch",
+      "path": "~/TagDataLatest/TagData_fullstack",
+      "tagline": "Digital estate vault · CRM Sales Core toward the Dec 14 kill-criterion",
+      "accent": "#D9BE79",
+      "stack": ["Next.js 15", "React 19", "MongoDB Atlas", "Tailwind v4"],
+      "aliases": ["life switch", "tagdata", "tag data", "the vault", "crm"],
+      "docs": [
+        "README.md",
+        "CLAUDE.md",
+        ".planning/STATE.md",
+        ".planning/workstreams/crm/STATE.md",
+        ".planning/workstreams/crm/ROADMAP.md",
+        "docs/launch/launch-checklist.md",
+        "docs/api-integration.md"
+      ],
+      "planning": [".planning/workstreams/crm/STATE.md", ".planning/STATE.md"],
+      "tests": { "cwd": "frontend", "script": "test:unit", "label": "Unit suite (node:test)" },
+      "env": {
+        "template": "frontend/.env.local.example",
+        "scan": ["frontend/app", "frontend/lib", "frontend/scripts", "frontend/next.config.ts", "frontend/middleware.ts"]
+      },
+      "services": ["lifeswitch-dev"]
+    },
+    {
+      "id": "gomojo",
+      "name": "GoMojo",
+      "path": "~/GoMojo/GoMojo/gomojo-beta",
+      "tagline": "Vegas date-night spinner · budget-fit engine · multi-city (Reno)",
+      "accent": "#FF2D55",
+      "stack": ["React + Vite", "Node server", "Ollama → OpenAI", "Stripe"],
+      "aliases": ["go mojo", "mojo", "romey", "date night spinner"],
+      "docs": [".planning/PROJECT.md", ".planning/STATE.md", "GoMojo-Consumer-Beta-and-Roadmap.md"],
+      "planning": [".planning/STATE.md"],
+      "tests": { "cwd": ".", "script": "lint:catalog", "label": "Venue catalog lint" },
+      "env": { "template": ".env.example", "scan": ["server", "src", "scripts"] },
+      "services": []
+    },
+    {
+      "id": "roblox",
+      "name": "Roblox NPC Kit",
+      "path": "~/Roblox game designer",
+      "tagline": "Claude API ↔ Roblox Studio proxy · NPC prompt dev console",
+      "accent": "#F97316",
+      "stack": ["Python 3.12 proxy", "Luau", "Anthropic SDK", "Render"],
+      "aliases": ["roblox", "roblox game", "game designer", "npc kit", "the proxy"],
+      "docs": ["README.md"],
+      "planning": [],
+      "services": ["roblox-proxy"]
+    },
+    {
+      "id": "cleo",
+      "name": "Cleo",
+      "path": "~/Cleo",
+      "tagline": "Capture-proof floating assistant · MATH 126 precalc tutor",
+      "accent": "#A78BFA",
+      "stack": ["Electron", "electron-vite", "React", "keytar"],
+      "aliases": ["cleo", "overlay", "tutor"],
+      "docs": ["README.md"],
+      "planning": [],
+      "tests": { "cwd": ".", "script": "typecheck", "label": "TypeScript check" },
+      "env": { "template": ".env.example", "scan": ["src"] },
+      "services": []
+    },
+    {
+      "id": "lifestyle",
+      "name": "LifeStyle",
+      "path": "~/LifeStyle",
+      "tagline": "Digital closet · LifeCoins marketplace for buy, trade and borrow",
+      "accent": "#E8588B",
+      "stack": ["Next.js", "SQLite", "Stripe"],
+      "aliases": ["life style", "closet", "lifecoins"],
+      "docs": ["README.md"],
+      "planning": [],
+      "services": []
+    },
+    {
+      "id": "is101",
+      "name": "IS101 Personal Site",
+      "path": "~/Personal Website Project intro to information systems",
+      "tagline": "Custom WordPress theme “Heuser” · 180-point rubric build kit",
+      "accent": "#C9A227",
+      "stack": ["WordPress theme", "PHP", "Excel GPT plugin"],
+      "aliases": ["personal website", "personal site", "is101", "wordpress", "website project"],
+      "docs": ["README.md", "RUBRIC-CHECKLIST.md", "FACTS-TO-VERIFY.md", "BUILD-GUIDE.md"],
+      "planning": [],
+      "services": []
+    },
+    {
+      "id": "goinvesting",
+      "name": "Investor Council",
+      "path": "~/GoInvesting",
+      "tagline": "8-persona paper-trading council · Alpaca paper only",
+      "accent": "#34D399",
+      "stack": ["Python 3.12", "FastAPI", "Alpaca paper", "Kronos"],
+      "aliases": ["goinvesting", "go investing", "investor council", "council", "trading"],
+      "docs": ["README.md", "CLAUDE.md", "DEPLOY.md"],
+      "planning": [],
+      "services": ["investor-council"]
+    },
+    {
+      "id": "aios",
+      "name": "AIOS · Claude build",
+      "path": "~/Documents/ChatGPT/AIOS/aios-claude",
+      "tagline": "This mission control: J.A.R.V.I.S. voice HUD over your portfolio",
+      "accent": "#00F0FF",
+      "stack": ["Next.js 15", "React Three Fiber", "Zustand", "Zod"],
+      "aliases": ["aios", "jarvis", "mission control", "this build", "claude build"],
+      "docs": ["README.md"],
+      "planning": [],
+      "tests": { "cwd": ".", "script": "test", "label": "Vitest suite" },
+      "services": []
+    },
+    {
+      "id": "aios-openai",
+      "name": "AIOS · OpenAI build",
+      "path": "~/Documents/ChatGPT/AIOS/aios-site",
+      "tagline": "The same brief built by OpenAI — kept untouched for comparison",
+      "accent": "#94A3B8",
+      "stack": ["Next.js (Vinext)", "Cloudflare D1", "React Three Fiber"],
+      "aliases": ["openai build", "chatgpt build", "aios site", "codex build"],
+      "docs": ["README.md", "GOALS.md", "PLANS.md"],
+      "planning": [],
+      "services": []
+    }
+  ],
+  "services": [
+    { "id": "ollama", "name": "Ollama", "url": "http://127.0.0.1:11434/api/tags", "kind": "ollama" },
+    { "id": "investor-council", "name": "Investor Council API", "url": "http://127.0.0.1:8080/health", "project": "goinvesting" },
+    { "id": "roblox-proxy", "name": "Roblox Claude proxy", "url": "http://127.0.0.1:5001/health", "project": "roblox" },
+    { "id": "lifeswitch-dev", "name": "LifeSwitch dev server", "url": "http://127.0.0.1:3000/", "project": "lifeswitch", "alertOnDown": false }
+  ],
+  "deadlines": [],
+  "discovery": {
+    "cursor": true,
+    "exclude": []
+  },
+  "feeds": {
+    "investing": { "project": "goinvesting", "url": "http://127.0.0.1:8080", "startingEquity": 100000 },
+    "sales": { "project": "lifeswitch", "urlEnv": "LIFESWITCH_SALES_FEED_URL" }
+  }
+}

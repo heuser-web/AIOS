@@ -1,0 +1,13 @@
+{
+  "name": "@aios/portfolio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schemas": "./src/schemas.ts"
+  },
+  "dependencies": {
+    "zod": "3.25.76"
+  }
+}
