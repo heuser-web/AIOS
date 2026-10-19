@@ -6,6 +6,7 @@ import type { ApprovalCard } from '@aios/agents/events';
 import { EMPTY, setJarvis, useJarvisStore } from '@/lib/jarvis/store';
 import { ArtifactViewer, ARTIFACT_ICON } from './ArtifactViewer';
 import { Database, Lock, Mic, ShieldAlert, Terminal } from './icons';
+import { ProjectInspector } from './ProjectInspector';
 import { Kbd, Panel, useController, useRenderCount } from './ui';
 
 function Countdown({ until }: { until: number }) {
@@ -155,6 +156,19 @@ export function Telemetry() {
                 </button>
               );
             })}
+            {artifacts.length > 6 && (
+              <select
+                className="artifact-more"
+                aria-label={`${artifacts.length - 6} older artifacts`}
+                value={artifacts.slice(6).some((a) => a.id === active?.id) ? active?.id : ''}
+                onChange={(e) => e.target.value && setJarvis({ activeArtifactId: e.target.value })}
+              >
+                <option value="">+{artifacts.length - 6} older</option>
+                {artifacts.slice(6).map((a) => (
+                  <option key={a.id} value={a.id}>{a.title}</option>
+                ))}
+              </select>
+            )}
           </div>
           {active && <ArtifactViewer artifact={active} />}
         </>
@@ -166,8 +180,9 @@ export function Telemetry() {
 export function RightWing() {
   useRenderCount('RightWing');
   return (
-    <aside className="wing wing-right" aria-label="Approvals, memory synapses and telemetry">
+    <aside className="wing wing-right" aria-label="Approvals, focused project, memory synapses and telemetry">
       <ApprovalGate />
+      <ProjectInspector />
       <MemorySynapses />
       <Telemetry />
     </aside>

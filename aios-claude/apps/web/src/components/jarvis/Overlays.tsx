@@ -5,8 +5,39 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { LOBE_META, LOBES, type Lobe } from '@aios/agents/events';
 import { EMPTY, dismissToast, setJarvis, useJarvisStore } from '@/lib/jarvis/store';
 import { relativeTime } from '@/lib/jarvis/format';
-import { Info, Power, TriangleAlert, X } from './icons';
+import { Info, Keyboard, Power, TriangleAlert, X } from './icons';
 import { Dot, Kbd, useController } from './ui';
+
+const SHORTCUTS: Array<{ keys: string; does: string }> = [
+  { keys: '⌘K', does: 'Command palette' },
+  { keys: '⌘⇧K', does: 'Kill switch' },
+  { keys: 'Space (hold)', does: 'Push-to-talk; release to send' },
+  { keys: '/', does: 'Focus the command box' },
+  { keys: '1–8', does: 'Focus that rank’s project; same digit clears' },
+  { keys: 'Esc', does: 'Close layer · cancel listening · stop speaking' },
+  { keys: '?', does: 'This overlay' },
+];
+
+/** The keyboard map behind "?" — one place, so the overlay and the docs cannot drift apart. */
+export function ShortcutHelp() {
+  const open = useJarvisStore((s) => s.shortcutsOpen);
+  if (!open) return null;
+  return (
+    <div className="overlay" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setJarvis({ shortcutsOpen: false })}>
+      <div className="palette shortcuts" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+        <h2 className="subhead"><Keyboard size={13} aria-hidden /> Keyboard</h2>
+        <ul className="shortcut-list">
+          {SHORTCUTS.map((s) => (
+            <li key={s.keys}>
+              <Kbd>{s.keys}</Kbd>
+              <span>{s.does}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
 
 export function Toasts() {
   const toasts = useJarvisStore((s) => s.toasts);

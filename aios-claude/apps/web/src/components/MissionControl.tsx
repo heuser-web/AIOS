@@ -8,7 +8,7 @@ import { BootSequence } from './jarvis/BootSequence';
 import { CommandDock } from './jarvis/CommandDock';
 import { CommandPalette } from './jarvis/CommandPalette';
 import { LeftWing } from './jarvis/LeftWing';
-import { KillOverlay, LobeInspector, Toasts } from './jarvis/Overlays';
+import { KillOverlay, LobeInspector, ShortcutHelp, Toasts } from './jarvis/Overlays';
 import { RightWing } from './jarvis/RightWing';
 import { SettingsPanel } from './jarvis/SettingsPanel';
 import { TopBar } from './jarvis/TopBar';
@@ -51,7 +51,7 @@ function useHotkeys(controller: JarvisController | null): void {
       }
       const state = getJarvis();
       if (event.key === 'Escape') {
-        if (state.paletteOpen || state.settingsOpen) setJarvis({ paletteOpen: false, settingsOpen: false });
+        if (state.paletteOpen || state.settingsOpen || state.shortcutsOpen) setJarvis({ paletteOpen: false, settingsOpen: false, shortcutsOpen: false });
         else if (controller.voice.utteranceMode) controller.cancelListening();
         else controller.voice.stopSpeaking();
         return;
@@ -60,8 +60,13 @@ function useHotkeys(controller: JarvisController | null): void {
         event.preventDefault(); // key repeat while held must not type spaces
         return;
       }
-      if (state.paletteOpen || state.settingsOpen) return;
+      if (state.paletteOpen || state.settingsOpen || state.shortcutsOpen) return;
       if (isTyping() && !(event.code === 'Space' && !mod && inEmptyCommandBox())) return;
+      if (event.key === '?') {
+        event.preventDefault();
+        setJarvis({ shortcutsOpen: true });
+        return;
+      }
       if (event.key === '/') {
         event.preventDefault();
         document.getElementById('command-input')?.focus();
@@ -169,6 +174,7 @@ export default function MissionControl({ token, callsign, owner }: { token: stri
           </button>
         )}
         <CommandPalette />
+        <ShortcutHelp />
         <SettingsPanel />
         <Toasts />
         <KillOverlay />

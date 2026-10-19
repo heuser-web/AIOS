@@ -2735,7 +2735,8 @@ button:disabled {
   }
   .wing-left > .panel,
   .telemetry,
-  .synapses {
+  .synapses,
+  .wing-right .inspector {
     max-height: none;
     flex: none;
   }
@@ -3919,4 +3920,67 @@ button:disabled {
 
 .projects-table tr.is-focused td {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+/* ── Older artifacts past the six tabs ────────────────────────────────────── */
+
+.artifact-more {
+  height: 22px;
+  max-width: 140px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.artifact-more option {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+/* ── Project Inspector (focused project) ──────────────────────────────────── */
+
+/* Natural height up to 46% of the wing; the body scrolls past that instead of being squeezed. */
+.wing-right .inspector {
+  flex: 0 0 auto;
+  max-height: 46%;
+}
+
+.inspector .project-tagline {
+  margin-bottom: 6px;
+}
+
+.inspector .project-actions {
+  margin-top: 8px;
+}
+
+.inspector .deadlines,
+.inspector .services {
+  margin-top: 6px;
+}
+
+/* ── Keyboard shortcuts overlay ("?") ─────────────────────────────────────── */
+
+.palette.shortcuts {
+  padding: 14px 16px;
+}
+
+.shortcut-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-list li {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-2);
 }

@@ -135,6 +135,7 @@ export interface JarvisState {
   leftTab: LeftTab;
   paletteOpen: boolean;
   settingsOpen: boolean;
+  shortcutsOpen: boolean;
   webgl: 'checking' | 'ok' | 'fallback';
   /** Starts at the gate so the server render never flashes the HUD before the sequence. */
   boot: BootState;
@@ -187,6 +188,7 @@ export const useJarvisStore = create<JarvisState>(() => ({
   leftTab: 'apps',
   paletteOpen: false,
   settingsOpen: false,
+  shortcutsOpen: false,
   webgl: 'checking',
   boot: { phase: 'gate', at: 0 },
   settings: DEFAULT_SETTINGS,

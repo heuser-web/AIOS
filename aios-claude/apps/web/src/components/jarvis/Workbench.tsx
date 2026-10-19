@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LOBE_META, LOBES } from '@aios/agents/events';
 import { relativeTime } from '@/lib/jarvis/format';
 import { EMPTY, brainBus, getJarvis, useJarvisStore } from '@/lib/jarvis/store';
 import { Activity, Clock, Database, GitBranch, Lock, ShieldCheck } from './icons';
 import { MemoryPanel, RoutinesPanel, TracePanel } from './LeftWing';
+import { ProjectInspector } from './ProjectInspector';
 import { ApprovalGate, MemorySynapses, Telemetry } from './RightWing';
 import { Panel, TierBadge, useController, useRenderCount } from './ui';
 
@@ -55,7 +56,10 @@ function ProjectsTable() {
   const controller = useController();
   const portfolio = useJarvisStore((s) => s.portfolio);
   const focusedId = useJarvisStore((s) => s.focusedProjectId);
+  const [showDiscovered, setShowDiscovered] = useState(false);
   if (!portfolio) return <p className="empty-state">Reading your projects…</p>;
+  const discovered = portfolio.projects.filter((p) => p.source === 'cursor').length;
+  const rows = showDiscovered ? portfolio.projects : portfolio.projects.filter((p) => p.source !== 'cursor');
   return (
     <div className="table-wrap">
       <table className="projects-table">
@@ -72,7 +76,7 @@ function ProjectsTable() {
           </tr>
         </thead>
         <tbody>
-          {portfolio.projects.map((p) => (
+          {rows.map((p) => (
             <tr key={p.id} className={p.id === focusedId ? 'is-focused' : undefined} style={{ ['--accent' as string]: p.accent }} onClick={() => void controller?.submit(`Status on ${p.name}`, 'palette')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && void controller?.submit(`Status on ${p.name}`, 'palette')}>
               <td className="mono">{p.activity.rank}</td>
               <td>
@@ -89,6 +93,11 @@ function ProjectsTable() {
           ))}
         </tbody>
       </table>
+      {discovered > 0 && (
+        <button type="button" className="playbook-tools-toggle" onClick={() => setShowDiscovered((v) => !v)} aria-expanded={showDiscovered}>
+          {showDiscovered ? 'Hide' : 'Show'} {discovered} discovered Cursor folder{discovered === 1 ? '' : 's'} (read-only, unranked)
+        </button>
+      )}
     </div>
   );
 }
@@ -177,6 +186,7 @@ export function Workbench() {
         </div>
         <div className="wb-col">
           <ApprovalGate />
+          <ProjectInspector />
           <Panel id="wb-policy" title="Policy gateway" icon={<ShieldCheck size={13} aria-hidden />}>
             <Policy />
           </Panel>
