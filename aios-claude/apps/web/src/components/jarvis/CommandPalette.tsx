@@ -38,20 +38,26 @@ export function CommandPalette() {
 
   const entries = useMemo<Entry[]>(() => {
     const say = (text: string) => () => void controller?.submit(text, 'palette');
-    const list: Entry[] = COMMAND_EXAMPLES.map((c) => ({ id: `ex-${c.say}`, label: c.say, hint: c.hint, group: 'Commands', run: say(c.say) }));
-    const seen = new Set(list.map((e) => e.label.toLowerCase()));
+    // One dedupe across every group: commands, playbook and per-project actions overlap in wording.
+    const list: Entry[] = [];
+    const seen = new Set<string>();
+    const add = (entry: Entry) => {
+      const key = entry.label.trim().toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push(entry);
+    };
+    for (const c of COMMAND_EXAMPLES) add({ id: `ex-${c.say}`, label: c.say, hint: c.hint, group: 'Commands', run: say(c.say) });
     for (const p of PLAYBOOK) {
-      if (seen.has(p.say.toLowerCase())) continue;
-      seen.add(p.say.toLowerCase());
       const owner = p.project ? projects.find((x) => x.id === p.project)?.name ?? p.category : p.category;
-      list.push({ id: `pb-${p.say}`, label: p.say, hint: p.why, group: p.kind === 'counsel' ? `${owner} · counsel` : owner, run: say(p.say) });
+      add({ id: `pb-${p.say}`, label: p.say, hint: p.why, group: p.kind === 'counsel' ? `${owner} · counsel` : owner, run: say(p.say) });
     }
     for (const p of projects) {
-      list.push({ id: `st-${p.id}`, label: `Status on ${p.name}`, hint: p.tagline, group: p.name, run: say(`Status on ${p.name}`) });
-      if (p.git) list.push({ id: `rv-${p.id}`, label: `Review uncommitted changes in ${p.name}`, hint: `${p.git.dirty} uncommitted on ${p.git.branch}`, group: p.name, run: say(`Review the uncommitted changes in ${p.name}`) });
-      if (p.git?.dirty) list.push({ id: `cm-${p.id}`, label: `Commit plan for ${p.name}`, hint: 'Explicit-path staging, never git add -A', group: p.name, run: say(`How should I commit ${p.name}?`) });
-      if (p.hasEnvCheck) list.push({ id: `env-${p.id}`, label: `Check env drift in ${p.name}`, hint: 'Undocumented keys + drafted template patch', group: p.name, run: say(`Check env drift in ${p.name}`) });
-      if (p.hasTests) list.push({ id: `ts-${p.id}`, label: `Run the ${p.name} tests`, hint: 'Needs your authorization', group: p.name, run: say(`Run the ${p.name} tests`) });
+      add({ id: `st-${p.id}`, label: `Status on ${p.name}`, hint: p.tagline, group: p.name, run: say(`Status on ${p.name}`) });
+      if (p.git) add({ id: `rv-${p.id}`, label: `Review uncommitted changes in ${p.name}`, hint: `${p.git.dirty} uncommitted on ${p.git.branch}`, group: p.name, run: say(`Review the uncommitted changes in ${p.name}`) });
+      if (p.git?.dirty) add({ id: `cm-${p.id}`, label: `Commit plan for ${p.name}`, hint: 'Explicit-path staging, never git add -A', group: p.name, run: say(`How should I commit ${p.name}?`) });
+      if (p.hasEnvCheck) add({ id: `env-${p.id}`, label: `Check env drift in ${p.name}`, hint: 'Undocumented keys + drafted template patch', group: p.name, run: say(`Check env drift in ${p.name}`) });
+      if (p.hasTests) add({ id: `ts-${p.id}`, label: `Run the ${p.name} tests`, hint: 'Needs your authorization', group: p.name, run: say(`Run the ${p.name} tests`) });
     }
     list.push(
       { id: 'mode-hud', label: 'Switch to HUD mode', hint: 'Neural core + floating wings', group: 'View', run: () => setMode('hud') },
@@ -62,16 +68,23 @@ export function CommandPalette() {
     return list;
   }, [controller, projects, kill]);
 
-  const filtered = useMemo(
-    () =>
-      entries
-        .map((e) => ({ e, s: Math.max(score(query, e.label), score(query, e.hint) * 0.6, score(query, e.group) * 0.5) }))
-        .filter((x) => x.s > 0)
-        .sort((a, b) => b.s - a.s)
-        .slice(0, 40)
-        .map((x) => x.e),
-    [entries, query],
-  );
+  const filtered = useMemo(() => {
+    const ranked = entries
+      .map((e) => ({ e, s: Math.max(score(query, e.label), score(query, e.hint) * 0.6, score(query, e.group) * 0.5) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s);
+    // No group may flood the list: at most 12 results each, 40 overall.
+    const perGroup = new Map<string, number>();
+    const out: Entry[] = [];
+    for (const { e } of ranked) {
+      const n = (perGroup.get(e.group) ?? 0) + 1;
+      if (n > 12) continue;
+      perGroup.set(e.group, n);
+      out.push(e);
+      if (out.length === 40) break;
+    }
+    return out;
+  }, [entries, query]);
 
   useEffect(() => {
     if (open) {

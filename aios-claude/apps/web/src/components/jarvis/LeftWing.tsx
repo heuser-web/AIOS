@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LOBE_META, type Lobe, type MemoryHitData, type Step } from '@aios/agents/events';
 import { inVenture, PLAYBOOK, PLAYBOOK_CATEGORIES, type PlaybookEntry } from '@aios/agents/playbook';
 import { MEMORY_TIERS, type MemoryTier } from '@aios/memory/types';
-import type { FeedsSnapshot, ProjectSnapshot } from '@aios/portfolio/schemas';
+import type { FeedsSnapshot, ProjectSnapshot, ServiceHealth } from '@aios/portfolio/schemas';
 import { formatMs, relativeTime } from '@/lib/jarvis/format';
 import { EMPTY, setJarvis, useJarvisStore, type LeftTab, type RunTrace } from '@/lib/jarvis/store';
 import { Activity, BookOpen, Database, GitBranch, Play, RotateCw, Search, Server, Sparkles, TrendingUp, Workflow, X } from './icons';
@@ -188,27 +188,69 @@ function FeedsList({ feeds }: { feeds: FeedsSnapshot }) {
   );
 }
 
+function ServiceRow({ service: s }: { service: ServiceHealth }) {
+  return (
+    <li className={s.ok ? 'up' : s.alertOnDown ? 'down' : 'idle'}>
+      <Dot color={s.ok ? '#10B981' : s.alertOnDown ? '#F43F5E' : '#475569'} pulse={s.ok} />
+      <span>{s.name}</span>
+      <small>{s.ok ? `${s.latencyMs} ms${s.detail ? ` · ${s.detail}` : ''}` : s.alertOnDown ? 'down' : 'idle'}</small>
+    </li>
+  );
+}
+
 function AppsPanel() {
   const portfolio = useJarvisStore((s) => s.portfolio);
+  const [showDiscovered, setShowDiscovered] = useState(false);
+  const [showQuiet, setShowQuiet] = useState(false);
   if (!portfolio) return <p className="empty-state">Reading your projects…</p>;
+  const registry = portfolio.projects.filter((p) => p.source !== 'cursor');
+  const discovered = portfolio.projects.filter((p) => p.source === 'cursor');
+  // Exceptions first: a down service you would act on renders always; the quiet rest collapses to a count.
+  const down = portfolio.services.filter((s) => !s.ok && s.alertOnDown);
+  const quiet = portfolio.services.filter((s) => s.ok || !s.alertOnDown);
   return (
     <div className="apps">
       <FeedsList feeds={portfolio.feeds} />
       <ul className="projects">
-        {portfolio.projects.map((project) => (
+        {registry.map((project) => (
           <ProjectCard key={project.id} project={project} />
         ))}
       </ul>
+      {discovered.length > 0 && (
+        <>
+          <button type="button" className="playbook-tools-toggle" onClick={() => setShowDiscovered((v) => !v)} aria-expanded={showDiscovered}>
+            {showDiscovered ? 'Hide' : 'Show'} {discovered.length} discovered Cursor folder{discovered.length === 1 ? '' : 's'} (read-only, unranked)
+          </button>
+          {showDiscovered && (
+            <ul className="projects">
+              {discovered.map((project) => (
+                <ProjectCard key={project.id} project={project} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
       <h3 className="subhead"><Server size={12} aria-hidden /> Services</h3>
       <ul className="services">
-        {portfolio.services.map((s) => (
-          <li key={s.id} className={s.ok ? 'up' : s.alertOnDown ? 'down' : 'idle'}>
-            <Dot color={s.ok ? '#10B981' : s.alertOnDown ? '#F43F5E' : '#475569'} pulse={s.ok} />
-            <span>{s.name}</span>
-            <small>{s.ok ? `${s.latencyMs} ms${s.detail ? ` · ${s.detail}` : ''}` : s.alertOnDown ? 'down' : 'idle'}</small>
-          </li>
+        {down.map((s) => (
+          <ServiceRow key={s.id} service={s} />
         ))}
+        {down.length === 0 && <li className="empty">No service needs you.</li>}
       </ul>
+      {quiet.length > 0 && (
+        <>
+          <button type="button" className="playbook-tools-toggle" onClick={() => setShowQuiet((v) => !v)} aria-expanded={showQuiet}>
+            {showQuiet ? 'Hide' : 'Show'} {quiet.length} healthy or idle service{quiet.length === 1 ? '' : 's'}
+          </button>
+          {showQuiet && (
+            <ul className="services">
+              {quiet.map((s) => (
+                <ServiceRow key={s.id} service={s} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -311,13 +353,6 @@ function MemoryPanel() {
   );
 }
 
-const VENTURE_FILTERS: Array<{ id: string | null; label: string }> = [
-  { id: null, label: 'All' },
-  { id: 'lifeswitch', label: 'LifeSwitch' },
-  { id: 'gomojo', label: 'GoMojo' },
-  { id: 'goinvesting', label: 'Investor Council' },
-];
-
 function matchesVenture(entry: PlaybookEntry, venture: string | null): boolean {
   return !venture || inVenture(entry, venture);
 }
@@ -326,16 +361,25 @@ function matchesVenture(entry: PlaybookEntry, venture: string | null): boolean {
 function SkillsPanel() {
   const controller = useController();
   const tools = useJarvisStore((s) => s.status?.tools ?? EMPTY);
+  const portfolio = useJarvisStore((s) => s.portfolio);
   const [venture, setVenture] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [toolsOpen, setToolsOpen] = useState(false);
+  // From the registry, not a hardcoded list: every active project with playbook entries gets a filter.
+  const ventureFilters = useMemo<Array<{ id: string | null; label: string }>>(
+    () => [
+      { id: null, label: 'All' },
+      ...(portfolio?.projects ?? []).filter((p) => p.source !== 'cursor' && PLAYBOOK.some((entry) => inVenture(entry, p.id))).map((p) => ({ id: p.id, label: p.name })),
+    ],
+    [portfolio],
+  );
   const q = query.trim().toLowerCase();
   const entries = PLAYBOOK.filter((p) => matchesVenture(p, venture) && (!q || p.say.toLowerCase().includes(q) || p.why.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
   const counselCount = entries.filter((p) => p.kind === 'counsel').length;
   return (
     <div className="skills playbook">
       <div className="playbook-filters" role="tablist" aria-label="Venture">
-        {VENTURE_FILTERS.map((f) => (
+        {ventureFilters.map((f) => (
           <button key={f.label} type="button" role="tab" aria-selected={venture === f.id} className={venture === f.id ? 'is-on' : ''} onClick={() => setVenture(f.id)}>
             {f.label}
           </button>
@@ -346,7 +390,7 @@ function SkillsPanel() {
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a prompt…" aria-label="Search the playbook" />
         {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><X size={12} /></button>}
       </form>
-      <p className="note">{entries.length} prompts{venture ? ` for ${VENTURE_FILTERS.find((f) => f.id === venture)?.label}` : ''} · {counselCount} ask for a verdict. Every one is tested against the command grammar.</p>
+      <p className="note">{entries.length} prompts{venture ? ` for ${ventureFilters.find((f) => f.id === venture)?.label}` : ''} · {counselCount} ask for a verdict. Every one is tested against the command grammar.</p>
       {PLAYBOOK_CATEGORIES.map((category) => {
         const rows = entries.filter((p) => p.category === category);
         if (!rows.length) return null;

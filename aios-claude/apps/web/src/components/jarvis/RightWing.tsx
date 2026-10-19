@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { ApprovalCard } from '@aios/agents/events';
 import { EMPTY, setJarvis, useJarvisStore } from '@/lib/jarvis/store';
@@ -127,15 +127,18 @@ export function MemorySynapses() {
 }
 
 /** "Env drift — LifeSwitch" → "Env drift"; "LifeSwitch — npm run test:unit" → "npm run test:unit". */
-function shortTitle(title: string, kind: string): string {
+function shortTitle(title: string, kind: string, projectNames: readonly string[]): string {
   const parts = title.split(/\s+[—·]\s+/).map((p) => p.trim()).filter(Boolean);
-  const pick = parts.find((p) => !/^(LifeSwitch|GoMojo|Cleo|LifeStyle|Roblox NPC Kit|Investor Council|IS101 Personal Site|AIOS)/.test(p)) ?? parts[0] ?? kind;
+  const pick = parts.find((p) => !projectNames.some((name) => p.startsWith(name))) ?? parts[0] ?? kind;
   return pick.length > 22 ? `${pick.slice(0, 21)}…` : pick;
 }
 
 export function Telemetry() {
   const artifacts = useJarvisStore((s) => s.artifacts);
   const activeId = useJarvisStore((s) => s.activeArtifactId);
+  const portfolio = useJarvisStore((s) => s.portfolio);
+  // Derived outside the selector: a fresh array per read would loop the store (React #185).
+  const projectNames = useMemo(() => portfolio?.projects.map((p) => p.name) ?? [], [portfolio]);
   const active = artifacts.find((a) => a.id === activeId) ?? artifacts[0];
   return (
     <Panel id="telemetry" title="Telemetry" icon={<Terminal size={13} aria-hidden />} className="telemetry">
@@ -148,7 +151,7 @@ export function Telemetry() {
               const Icon = ARTIFACT_ICON[a.kind];
               return (
                 <button key={a.id} type="button" role="tab" aria-selected={a.id === active?.id} className={a.id === active?.id ? 'is-on' : ''} onClick={() => setJarvis({ activeArtifactId: a.id })} title={a.title}>
-                  <Icon size={11} aria-hidden /> {shortTitle(a.title, a.kind)}
+                  <Icon size={11} aria-hidden /> {shortTitle(a.title, a.kind, projectNames)}
                 </button>
               );
             })}
