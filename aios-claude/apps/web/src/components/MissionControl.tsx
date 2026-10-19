@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import { JarvisController } from '@/lib/jarvis/controller';
-import { getJarvis, loadSettings, setJarvis, useJarvisStore } from '@/lib/jarvis/store';
+import { getJarvis, loadSettings, setFocusedProject, setJarvis, useJarvisStore } from '@/lib/jarvis/store';
 import { BootSequence } from './jarvis/BootSequence';
 import { CommandDock } from './jarvis/CommandDock';
 import { CommandPalette } from './jarvis/CommandPalette';
@@ -66,6 +66,16 @@ function useHotkeys(controller: JarvisController | null): void {
         event.preventDefault();
         document.getElementById('command-input')?.focus();
         return;
+      }
+      // Bare digits (browsers reserve ⌘1…9 for tabs): 1–8 toggles focus on that rank's project.
+      if (!mod && !event.altKey && /^[1-8]$/.test(event.key)) {
+        const registry = state.portfolio?.projects.filter((p) => p.source !== 'cursor') ?? [];
+        const project = registry[Number(event.key) - 1];
+        if (project) {
+          event.preventDefault();
+          setFocusedProject(state.focusedProjectId === project.id ? null : project.id);
+          return;
+        }
       }
       if (event.code === 'Space' && !event.repeat && !mod) {
         const el = document.activeElement;

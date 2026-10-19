@@ -3883,3 +3883,40 @@ button:disabled {
 .checklist.is-counsel .is-next .checklist-label {
   color: var(--ok);
 }
+
+/* ── Focused project (digits 1–8 toggle; the chip clears) ─────────────────── */
+
+.focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.focus-chip .focus-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+
+.project.is-focused {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, rgba(0, 0, 0, 0.2));
+}
+
+.projects-table tr.is-focused td {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}

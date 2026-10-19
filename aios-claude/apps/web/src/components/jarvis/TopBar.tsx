@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoutePreference } from '@aios/agents/events';
 import { compactNumber, formatUsd } from '@/lib/jarvis/format';
-import { deriveSystemState, setMode, updateSettings, useJarvisStore } from '@/lib/jarvis/store';
+import { deriveSystemState, setFocusedProject, setMode, updateSettings, useJarvisStore } from '@/lib/jarvis/store';
 import { Cpu, LayoutDashboard, Orbit, Power, Settings2 } from './icons';
 import { Kbd, useController, useRenderCount } from './ui';
 import { Waveform } from './Waveform';
@@ -68,6 +68,26 @@ function RouterBadge() {
   );
 }
 
+/** The project the HUD is oriented around; digits 1–8 toggle it, clicking the chip clears it. */
+function FocusChip() {
+  const focusedId = useJarvisStore((s) => s.focusedProjectId);
+  const portfolio = useJarvisStore((s) => s.portfolio);
+  const project = focusedId ? portfolio?.projects.find((p) => p.id === focusedId) : undefined;
+  if (!project) return null;
+  return (
+    <button
+      type="button"
+      className="focus-chip"
+      style={{ ['--accent' as string]: project.accent }}
+      title={`Focused on ${project.name} — press ${project.activity.rank} again (or click) to clear`}
+      onClick={() => setFocusedProject(null)}
+    >
+      <span className="focus-dot" aria-hidden />
+      <span className="focus-name">{project.name}</span>
+    </button>
+  );
+}
+
 function CostTicker() {
   const usage = useJarvisStore((s) => s.status?.router.usage ?? null);
   const session = useJarvisStore((s) => s.session);
@@ -110,6 +130,7 @@ export function TopBar() {
       </div>
       <div className={`topbar-state tone-${tone}`} aria-live="polite">{label}</div>
       <div className="topbar-right">
+        <FocusChip />
         <RouterBadge />
         <CostTicker />
         <div className="mode-toggle" role="group" aria-label="View mode">

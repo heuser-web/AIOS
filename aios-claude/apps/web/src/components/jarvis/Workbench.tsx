@@ -54,6 +54,7 @@ function NeuralStrip() {
 function ProjectsTable() {
   const controller = useController();
   const portfolio = useJarvisStore((s) => s.portfolio);
+  const focusedId = useJarvisStore((s) => s.focusedProjectId);
   if (!portfolio) return <p className="empty-state">Reading your projects…</p>;
   return (
     <div className="table-wrap">
@@ -72,7 +73,7 @@ function ProjectsTable() {
         </thead>
         <tbody>
           {portfolio.projects.map((p) => (
-            <tr key={p.id} style={{ ['--accent' as string]: p.accent }} onClick={() => void controller?.submit(`Status on ${p.name}`, 'palette')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && void controller?.submit(`Status on ${p.name}`, 'palette')}>
+            <tr key={p.id} className={p.id === focusedId ? 'is-focused' : undefined} style={{ ['--accent' as string]: p.accent }} onClick={() => void controller?.submit(`Status on ${p.name}`, 'palette')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && void controller?.submit(`Status on ${p.name}`, 'palette')}>
               <td className="mono">{p.activity.rank}</td>
               <td>
                 <span className="accent-bar" aria-hidden />

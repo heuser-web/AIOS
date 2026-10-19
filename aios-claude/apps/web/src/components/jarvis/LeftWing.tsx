@@ -102,12 +102,13 @@ function TracePanel() {
 
 function ProjectCard({ project }: { project: ProjectSnapshot }) {
   const controller = useController();
+  const focused = useJarvisStore((s) => s.focusedProjectId === project.id);
   const deadline = useJarvisStore((s) => s.portfolio?.deadlines.find((d) => d.project === project.id && d.daysLeft >= 0) ?? null);
   const run = (text: string) => void controller?.submit(text, 'palette');
   const g = project.git;
   const plan = project.planning[0];
   return (
-    <li className="project" style={{ ['--accent' as string]: project.accent }}>
+    <li className={`project${focused ? ' is-focused' : ''}`} style={{ ['--accent' as string]: project.accent }}>
       <div className="project-head">
         <span className="project-rank">#{project.activity.rank}</span>
         <span className="project-name">{project.name}</span>
@@ -373,6 +374,15 @@ function SkillsPanel() {
     ],
     [portfolio],
   );
+  // The playbook follows the focused project; picking a filter by hand still works until focus changes again.
+  const focusedProject = useJarvisStore((s) => s.focusedProjectId);
+  useEffect(() => {
+    if (!focusedProject) {
+      setVenture(null);
+      return;
+    }
+    setVenture(PLAYBOOK.some((entry) => inVenture(entry, focusedProject)) ? focusedProject : null);
+  }, [focusedProject]);
   const q = query.trim().toLowerCase();
   const entries = PLAYBOOK.filter((p) => matchesVenture(p, venture) && (!q || p.say.toLowerCase().includes(q) || p.why.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
   const counselCount = entries.filter((p) => p.kind === 'counsel').length;

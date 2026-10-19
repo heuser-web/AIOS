@@ -103,6 +103,8 @@ export interface JarvisState {
   selectedLobe: Lobe | null;
   hoveredLobe: Lobe | null;
   selectedMemory: { id: string; tier: MemoryTier } | null;
+  /** The project the HUD is oriented around (digits 1–8 toggle it); scopes the playbook and highlights its rows. */
+  focusedProjectId: string | null;
   runs: RunTrace[];
   currentRunId: string | null;
   memoryHits: { runId: string; query: string; embedder: string; hits: MemoryHitData[]; at: number } | null;
@@ -155,6 +157,7 @@ export const useJarvisStore = create<JarvisState>(() => ({
   selectedLobe: null,
   hoveredLobe: null,
   selectedMemory: null,
+  focusedProjectId: null,
   runs: [],
   currentRunId: null,
   memoryHits: null,
@@ -268,9 +271,17 @@ export function loadSettings(defaultCallsign: string): void {
     }
   })() as 'hud' | 'workbench';
   const settings: Settings = { ...DEFAULT_SETTINGS, callsign: defaultCallsign, reducedMotion: Boolean(reduced), ...saved, ...(saved.callsign ? {} : { callsign: defaultCallsign }) };
+  const focusedProjectId = (() => {
+    try {
+      return localStorage.getItem('aios.focus');
+    } catch {
+      return null;
+    }
+  })();
   setJarvis({
     mode,
     settings,
+    focusedProjectId,
     ...(shouldBoot(settings, window.location.search) ? {} : { boot: { phase: 'done', at: 0 } }),
   });
 }
@@ -279,6 +290,16 @@ export function setMode(mode: 'hud' | 'workbench'): void {
   setJarvis({ mode });
   try {
     localStorage.setItem('aios.mode', mode);
+  } catch {
+    // ignore
+  }
+}
+
+export function setFocusedProject(id: string | null): void {
+  setJarvis({ focusedProjectId: id });
+  try {
+    if (id) localStorage.setItem('aios.focus', id);
+    else localStorage.removeItem('aios.focus');
   } catch {
     // ignore
   }
