@@ -1,6 +1,6 @@
 import type { PushEvent } from '@aios/agents';
 import { getRuntime } from '@/server/runtime';
-import { guard } from '@/server/security';
+import { actorOf, guard } from '@/server/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,8 +31,10 @@ export async function GET(request: Request): Promise<Response> {
   const denied = guard(request, { allowQueryToken: true });
   if (denied) return denied;
   const aios = getRuntime();
+  const member = actorOf(request);
   const encoder = new TextEncoder();
   let unsubscribe: (() => void) | null = null;
+  let leave: (() => void) | null = null;
   let close: (() => void) | null = null;
   const stream = new ReadableStream<Uint8Array>({
     start(sink) {
@@ -47,11 +49,15 @@ export async function GET(request: Request): Promise<Response> {
       send({ type: 'hello', at: Date.now(), bootId: aios.bootId });
       const kill = aios.gateway.killSwitch.snapshot();
       send({ type: 'kill_switch', engaged: kill.engaged, reason: kill.reason, at: Date.now() });
-      send({ type: 'approvals', pending: aios.orchestrator.pendingApprovals() });
+      send({ type: 'approvals', pending: aios.pendingApprovals() });
       unsubscribe = aios.scheduler.subscribe(send);
+      // An open HUD is presence on the founders' board ("Jansen is online").
+      if (aios.team && member && aios.team.member(member)) leave = aios.team.join(member);
+      if (aios.team) send({ type: 'presence', online: aios.team.online() });
       const end = () => {
         streams.delete(end);
         unsubscribe?.();
+        leave?.();
         try {
           sink.close();
         } catch {
@@ -66,6 +72,7 @@ export async function GET(request: Request): Promise<Response> {
     cancel() {
       if (close) streams.delete(close);
       unsubscribe?.();
+      leave?.();
     },
   });
   return new Response(stream, {

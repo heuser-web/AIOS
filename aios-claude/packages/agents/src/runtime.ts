@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { chunkMarkdown, MemoryStore } from '@aios/memory';
 import { AuditLog, KillSwitch, PolicyGateway, SessionBudget } from '@aios/policies';
-import { expandHome, FeedService, isSecretPath, listCursorWorkspaces, loadConfig, localDate, localStamp, PortfolioService, readProjectText, withDiscoveredProjects, type AiosConfig } from '@aios/portfolio';
+import { expandHome, FeedService, GithubMirror, isSecretPath, listCursorWorkspaces, loadConfig, localDate, localStamp, PortfolioService, withDiscoveredProjects, type AiosConfig, type TeamMember } from '@aios/portfolio';
 import { spokenLabel } from './context';
 import { feedRoutines } from './feed-routines';
 import { OllamaEmbedder } from './llm/ollama';
@@ -13,6 +13,8 @@ import { RoutineScheduler, type RoutineDefinition } from './routines';
 import { ModelRouter, type EnvLike } from './router';
 import { SEED_MEMORIES } from './seed-memories';
 import type { SystemStatus } from './status';
+import { localTeamOps, TeamLink, type TeamOps } from './team-link';
+import { TeamStore } from './team-store';
 import { registerTools } from './tools';
 
 export interface RuntimeOptions {
@@ -20,6 +22,13 @@ export interface RuntimeOptions {
   env?: EnvLike;
   /** Where memory, the audit log and the outbox live (default: <repo>/.aios). Tests use a temp dir. */
   dataDir?: string;
+  /**
+   * A server both founders sign in to (AIOS_HOSTED=1): no checkout and no shell, so no git,
+   * env, patch or test tools; projects are read through GitHub; loopback services are skipped.
+   */
+  hosted?: boolean;
+  /** GitHub reads, injectable for tests. */
+  fetchImpl?: typeof fetch;
 }
 
 export interface AiosRuntime {
@@ -34,40 +43,66 @@ export interface AiosRuntime {
   router: ModelRouter;
   budget: SessionBudget;
   outbox: Outbox;
+  /** The local owner's orchestrator (the team's `local` member on a Mac; nobody in particular when hosted). */
   orchestrator: Orchestrator;
+  /** Each founder gets their own: one person's long run never makes the other wait, and conversations stay apart. */
+  orchestratorFor: (memberId?: string | null) => Orchestrator;
+  /** Approval cards waiting across every founder's orchestrator. */
+  pendingApprovals: () => ReturnType<Orchestrator['pendingApprovals']>;
+  team: TeamStore | null;
+  /** Board writes: the local store, or the hosted HQ when linked. */
+  teamOps: TeamOps | null;
+  /** This Mac's link to the hosted HQ, when AIOS_HQ_URL and AIOS_HQ_CODE are set. */
+  link: TeamLink | null;
+  hosted: boolean;
+  /** Resolves when the first GitHub read (if any) has been folded into memory. */
+  ready: Promise<void>;
   scheduler: RoutineScheduler;
   seeds: { total: number; verified: number };
   archival: { documents: number; chunks: number };
   verifySeeds: () => { total: number; verified: number };
-  status: () => Promise<SystemStatus>;
+  status: (memberId?: string | null) => Promise<SystemStatus>;
 }
 
 const SEED_DATE = Date.parse('2026-10-17T00:00:00Z');
 
-function resolveSeedPath(config: AiosConfig, path: string, project?: string): string | null {
-  if (path.startsWith('~') || isAbsolute(path)) return expandHome(path);
-  const owner = project ? config.projects.find((p) => p.id === project) : undefined;
-  return owner ? join(expandHome(owner.path), path) : null;
+/** A seed's source text: a global file on this Mac, or a project file (on disk, else through the GitHub mirror). */
+function readSeedSource(portfolio: PortfolioService, path: string, project?: string): { text: string; path: string } | null {
+  if (path.startsWith('~') || isAbsolute(path)) {
+    const abs = expandHome(path);
+    if (isSecretPath(abs) || !existsSync(abs)) return null;
+    try {
+      return { text: readFileSync(abs, 'utf8'), path: abs };
+    } catch {
+      return null;
+    }
+  }
+  const owner = project ? portfolio.project(project) : undefined;
+  return owner ? portfolio.readText(owner, path, 2_000_000) : null;
 }
 
-/** Seeds curated facts and re-checks each one against the line it was learned from. */
-function seedMemories(memory: MemoryStore, config: AiosConfig): { total: number; verified: number } {
+/**
+ * Seeds curated facts and re-checks each one against the line it was learned from.
+ * Only seeds of active ventures (and portfolio-wide ones) are planted; an archived venture's
+ * facts are removed, so they never reach an answer.
+ */
+function seedMemories(memory: MemoryStore, portfolio: PortfolioService): { total: number; verified: number } {
+  const active = new Set(portfolio.projects.map((p) => p.id));
   let verified = 0;
+  let total = 0;
   for (const seed of SEED_MEMORIES) {
-    const abs = resolveSeedPath(config, seed.source.path, seed.project);
+    if (seed.project && !active.has(seed.project)) {
+      memory.remove(`seed:${seed.id}`);
+      continue;
+    }
+    total += 1;
+    const source = readSeedSource(portfolio, seed.source.path, seed.project);
     let isVerified = false;
     let line: number | undefined;
-    if (abs && !isSecretPath(abs) && existsSync(abs)) {
-      try {
-        const text = readFileSync(abs, 'utf8');
-        const index = text.indexOf(seed.source.quote);
-        if (index >= 0) {
-          isVerified = true;
-          line = text.slice(0, index).split('\n').length;
-        }
-      } catch {
-        isVerified = false;
-      }
+    const index = source ? source.text.indexOf(seed.source.quote) : -1;
+    if (source && index >= 0) {
+      isVerified = true;
+      line = source.text.slice(0, index).split('\n').length;
     }
     if (isVerified) verified += 1;
     memory.upsert({
@@ -78,11 +113,11 @@ function seedMemories(memory: MemoryStore, config: AiosConfig): { total: number;
       tags: seed.tags,
       createdAt: SEED_DATE,
       verified: isVerified,
-      source: { path: abs ?? seed.source.path, quote: seed.source.quote, ...(line ? { line } : {}) },
+      source: { path: source?.path ?? seed.source.path, quote: seed.source.quote, ...(line ? { line } : {}) },
       ...(seed.project ? { project: seed.project } : {}),
     });
   }
-  return { total: SEED_MEMORIES.length, verified };
+  return { total, verified };
 }
 
 /** Archival tier: every configured doc, chunked with exact line spans for citations. */
@@ -90,15 +125,16 @@ function ingestArchival(memory: MemoryStore, portfolio: PortfolioService): { doc
   let documents = 0;
   let chunks = 0;
   for (const project of portfolio.projects) {
-    const root = portfolio.root(project);
-    if (!existsSync(root)) continue;
     for (const rel of project.docs) {
-      const file = readProjectText(root, rel, 400_000);
+      const file = portfolio.readText(project, rel, 400_000);
       if (!file) continue;
       documents += 1;
+      // A re-read document replaces its old chunks: lines move when a document is edited.
+      const prefix = `arc:${project.id}:${rel}:`;
+      for (const old of memory.list({ tier: 'archival', project: project.id })) if (old.id.startsWith(prefix)) memory.remove(old.id);
       for (const chunk of chunkMarkdown(file.text, 900)) {
         memory.upsert({
-          id: `arc:${project.id}:${rel}:${chunk.startLine}`,
+          id: `${prefix}${chunk.startLine}`,
           tier: 'archival',
           title: `${project.name} · ${rel}${chunk.heading ? ` · ${chunk.heading}` : ''}`.slice(0, 200),
           text: chunk.text.slice(0, 6000),
@@ -125,7 +161,12 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   const configured = loadConfig(repoRoot);
   // Folders opened in Cursor join the configured projects (read once per boot; restart to pick up new ones).
   const config = withDiscoveredProjects(configured, { workspaces: configured.discovery.cursor ? listCursorWorkspaces() : [] });
-  const portfolio = new PortfolioService(config, { feeds: new FeedService(config, env) });
+  const hosted = options.hosted ?? env.AIOS_HOSTED === '1';
+  // Projects not on this machine are read through GitHub (the hosted HQ; or a Mac without the checkout).
+  const mirror = config.projects.some((p) => p.github)
+    ? new GithubMirror({ cachePath: join(dataDir, 'github-cache.json'), ...(env.GITHUB_TOKEN ? { token: env.GITHUB_TOKEN } : {}), ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) })
+    : undefined;
+  const portfolio = new PortfolioService(config, { feeds: new FeedService(config, env), ...(mirror ? { mirror } : {}), remoteOnly: hosted });
   const ollamaHost = (env.OLLAMA_HOST ?? 'http://127.0.0.1:11434').replace(/\/$/, '');
   // Retrieval by meaning through a small local embedding model; "off" keeps the in-process retrievers only.
   const embedModel = (env.AIOS_EMBED_MODEL ?? '').trim() || 'embeddinggemma:300m';
@@ -135,9 +176,16 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
     ...(embedModel === 'off' ? {} : { semantic: new OllamaEmbedder(ollamaHost, embedModel), semanticCachePath: join(dataDir, 'embeddings.json') }),
   });
   memory.load();
-  const seeds = seedMemories(memory, config);
-  const archival = ingestArchival(memory, portfolio);
+  const seeds = seedMemories(memory, portfolio);
+  let archival = ingestArchival(memory, portfolio);
   void memory.warmSemantic();
+  const team = config.team ? new TeamStore(config.team.members, join(dataDir, 'team.json')) : null;
+  // A founder's Mac linked to the hosted HQ shares its board and notes instead of keeping its own.
+  const hqUrl = (env.AIOS_HQ_URL ?? '').trim();
+  const link = team && !hosted && hqUrl && env.AIOS_HQ_CODE && config.team?.local
+    ? new TeamLink(team, { url: hqUrl, member: config.team.local, code: env.AIOS_HQ_CODE, memory, present: () => scheduler.subscribers > 0, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) })
+    : null;
+  const teamOps: TeamOps | null = link ?? (team ? localTeamOps(team) : null);
   const killSwitch = new KillSwitch();
   const gateway = new PolicyGateway({ killSwitch, audit: new AuditLog(join(dataDir, 'audit.jsonl')) });
   const outbox = new Outbox(join(dataDir, 'outbox'));
@@ -148,22 +196,55 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       // memory stays in RAM; next save retries
     }
   };
-  registerTools(gateway, { portfolio, memory, outbox, persistMemory, today: () => localDate() });
+  registerTools(gateway, { portfolio, memory, outbox, persistMemory, today: () => localDate(), ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), hosted });
   const capUsd = Number(env.AIOS_SESSION_BUDGET_USD ?? '0.5');
-  const budget = new SessionBudget(Number.isFinite(capUsd) && capUsd >= 0 ? capUsd : 0.5);
+  const budget = new SessionBudget(Number.isFinite(capUsd) && capUsd >= 0 ? capUsd : 0.5, { daily: env.AIOS_BUDGET_PERIOD === 'day' });
   const router = new ModelRouter({ ollamaHost, env, budget });
-  const orchestrator = new Orchestrator({ config, portfolio, memory, gateway, router, outbox, persistMemory });
+  const member = (id?: string | null): TeamMember | undefined => (id ? config.team?.members.find((m) => m.id === id) : undefined);
+  const deps = { config, portfolio, memory, gateway, router, outbox, persistMemory, hosted, ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), ...(link ? { link } : {}) };
+  // On a Mac the loopback session is the team's `local` member; hosted, every request names its founder.
+  const localActor = hosted ? undefined : member(config.team?.local);
+  const orchestrator = new Orchestrator({ ...deps, ...(localActor ? { actor: localActor } : {}) });
+  const orchestrators = new Map<string, Orchestrator>(localActor ? [[localActor.id, orchestrator]] : []);
+  const orchestratorFor = (memberId?: string | null): Orchestrator => {
+    const actor = member(memberId);
+    if (!actor) return orchestrator;
+    let found = orchestrators.get(actor.id);
+    if (!found) {
+      found = new Orchestrator({ ...deps, actor });
+      orchestrators.set(actor.id, found);
+    }
+    return found;
+  };
+  const pendingApprovals = () => {
+    const all = new Set<Orchestrator>([orchestrator, ...orchestrators.values()]);
+    return [...all].flatMap((o) => o.pendingApprovals());
+  };
   let seedState = seeds;
+  // GitHub-read projects: once the first read lands, their documents and seed sources are in reach.
+  let mirrorAt = 0;
+  const foldMirror = () => {
+    const latest = Math.max(0, ...portfolio.mirrored().map((p) => portfolio.mirrorSnapshot(p.id)?.fetchedAt ?? 0));
+    if (latest <= mirrorAt) return;
+    mirrorAt = latest;
+    archival = ingestArchival(memory, portfolio);
+    seedState = seedMemories(memory, portfolio);
+  };
+  const ready = portfolio.mirrored().length
+    ? portfolio.refreshMirror(true).then(foldMirror, () => undefined)
+    : Promise.resolve();
 
   const previousServices = new Map<string, boolean>();
   const lastCommits = new Map<string, string>();
-  const callsign = config.callsign;
+  // Spoken to whoever has a HUD open: on a shared server that is the whole team.
+  const callsign = hosted && config.team ? 'team' : config.callsign;
   const routines: RoutineDefinition[] = [
     {
       id: 'service-watch', title: 'Service watch', lobe: 'operations', intervalMs: 30_000, initialDelayMs: 1_500,
-      description: 'Health-checks Ollama, the Investor Council API and the Roblox proxy every 30 s.',
+      description: hosted ? 'Health-checks the services this server can reach every 30 s.' : 'Health-checks Ollama and the LifeSwitch dev server every 30 s.',
       run: async () => {
         const list = await portfolio.services();
+        if (!list.length) return { status: 'ok', summary: 'No services to watch from here', interrupts: [] };
         const interrupts = [];
         for (const s of list) {
           const before = previousServices.get(s.id);
@@ -180,16 +261,20 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
     },
     {
       id: 'repo-watch', title: 'Repository watch', lobe: 'coding', intervalMs: 120_000, initialDelayMs: 6_000,
-      description: 'Re-reads git state across every project every 2 minutes and announces new commits.',
+      description: hosted
+        ? 'Reads the tracked branch on GitHub (at most every 5 minutes), refreshes the documents in memory and announces new commits.'
+        : 'Re-reads git state every 2 minutes and announces new commits.',
       run: async () => {
         const snapshot = await portfolio.snapshot(true);
+        foldMirror();
         const interrupts = [];
         for (const p of snapshot.projects) {
           const commit = p.git?.lastCommit;
           if (!commit) continue;
           const before = lastCommits.get(p.id);
           lastCommits.set(p.id, commit.hash);
-          if (before && before !== commit.hash) interrupts.push({ key: `commit-${commit.hash}`, text: `New commit in ${p.name}: “${commit.subject.slice(0, 80)}”.`, severity: 'info' as const, lobe: 'coding' as const });
+          const by = p.github && commit.author ? ` by ${commit.author}` : '';
+          if (before && before !== commit.hash) interrupts.push({ key: `commit-${commit.hash}`, text: `New commit in ${p.name}${by}: “${commit.subject.slice(0, 80)}”.`, severity: 'info' as const, lobe: 'coding' as const });
         }
         const dirty = snapshot.projects.reduce((sum, p) => sum + (p.git?.dirty ?? 0), 0);
         const repos = snapshot.projects.filter((p) => p.git).length;
@@ -221,9 +306,9 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       id: 'approval-watch', title: 'Approval watch', lobe: 'operations', intervalMs: 15_000, initialDelayMs: 4_000,
       description: 'Keeps every HUD in sync with pending approvals and reminds you after a minute.',
       run: async () => {
-        const pending = orchestrator.pendingApprovals();
+        const pending = pendingApprovals();
         scheduler.broadcast({ type: 'approvals', pending });
-        const stale = orchestrator.takeStaleApprovals(60_000);
+        const stale = [...new Set([orchestrator, ...orchestrators.values()])].flatMap((o) => o.takeStaleApprovals(60_000));
         return {
           status: pending.length ? 'warn' : 'ok',
           summary: pending.length ? `${pending.length} awaiting authorization` : 'No pending approvals',
@@ -235,7 +320,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       id: 'memory-verify', title: 'Memory verification', lobe: 'memory', intervalMs: 6 * 60 * 60_000, initialDelayMs: 25_000,
       description: 'Re-checks every curated memory against the source line it came from.',
       run: async () => {
-        seedState = seedMemories(memory, config);
+        seedState = seedMemories(memory, portfolio);
         const stale = seedState.total - seedState.verified;
         return { status: stale ? 'warn' : 'ok', summary: `${seedState.verified}/${seedState.total} seed memories verified against source`, interrupts: [] };
       },
@@ -246,26 +331,49 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   const bootId = randomUUID().slice(0, 8);
   const startedAt = Date.now();
 
+  // Team changes reach every open HUD the moment they happen.
+  team?.subscribe((change) => {
+    if (change.change === 'presence') scheduler.broadcast({ type: 'presence', online: change.online });
+    else scheduler.broadcast({ type: 'team', change: change.change, message: change.message });
+  });
+
+  link?.start();
+
   const runtime: AiosRuntime = {
-    bootId, startedAt, repoRoot, dataDir, config, portfolio, memory, gateway, router, budget, outbox, orchestrator, scheduler,
+    bootId, startedAt, repoRoot, dataDir, config, portfolio, memory, gateway, router, budget, outbox, orchestrator, orchestratorFor, pendingApprovals, team, teamOps, link, hosted, ready, scheduler,
     get seeds() {
       return seedState;
     },
-    archival,
+    get archival() {
+      return archival;
+    },
     verifySeeds: () => {
-      seedState = seedMemories(memory, config);
+      seedState = seedMemories(memory, portfolio);
       return seedState;
     },
-    status: async () => ({
+    status: async (memberId?: string | null) => ({
       bootId,
       startedAt,
-      owner: config.owner,
-      callsign: config.callsign,
+      owner: member(memberId)?.name ?? config.owner,
+      callsign: member(memberId)?.callsign ?? config.callsign,
       killSwitch: killSwitch.snapshot(),
       router: await router.status(),
       memory: { counts: memory.counts(), embedder: memory.embedderId, seeds: seedState, archival },
-      approvals: orchestrator.pendingApprovals(),
-      activeRun: orchestrator.activeRun(),
+      approvals: pendingApprovals(),
+      activeRun: orchestratorFor(memberId).activeRun(),
+      team: config.team
+        ? {
+            name: config.team.name,
+            venture: config.team.venture,
+            hosted,
+            me: member(memberId)?.id ?? localActor?.id ?? null,
+            members: config.team.members.map((m) => ({ id: m.id, name: m.name, ...(m.fullName ? { fullName: m.fullName } : {}), role: m.role, callsign: m.callsign })),
+            online: team?.online() ?? [],
+            link: link ? { url: link.url, ok: link.state.ok, at: link.state.at, ...(link.state.detail ? { detail: link.state.detail } : {}) } : null,
+            // A hosted HQ without a database (or a persistent disk) forgets the board on every restart; say so.
+            durable: !hosted || Boolean(env.AIOS_MONGODB_URI) || env.AIOS_PERSISTENT_DISK === '1',
+          }
+        : null,
       routines: scheduler.list(),
       tools: gateway.list(),
       audit: gateway.audit.tail(40).map((entry) => ({ ...entry })),

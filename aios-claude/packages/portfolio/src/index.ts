@@ -17,6 +17,7 @@ export {
 } from './env-drift';
 export { runCommand, type AllowedBinary, type ExecOptions, type ExecResult } from './exec';
 export { isSecretPath, readProjectText } from './files';
+export { GithubMirror, type GithubMirrorOptions, type MirroredFile } from './github';
 export {
   emptyCounts,
   gitApply,

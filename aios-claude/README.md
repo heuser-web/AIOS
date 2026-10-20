@@ -1,4 +1,25 @@
-# AIOS · J.A.R.V.I.S. — Claude build
+# AIOS · J.A.R.V.I.S. — LifeSwitch HQ
+
+**As of 2026-10-19 this AIOS runs one company: LifeSwitch.** Every other venture is archived in
+[`aios.config.json`](aios.config.json) (kept for history, off every surface: no dossier, memory,
+rule or prompt about them reaches J.A.R.V.I.S. or the shared HQ; set `"archived": false` to bring
+one back). It is also built for **two founders**, Roman and Jansen:
+
+- **The founders' board** (the **Team** tab, first in the left wing): notes, asks and decisions
+  either founder leaves for the other. Say *“tell Jansen the Reno firm wants a demo”*, *“ask
+  Roman to send the pilot terms”*, *“log a decision: the pilot is free for 60 days”*, *“any
+  messages?”*, *“what does Jansen need from me?”*. A post reaches the other founder's HUD at
+  once (toast, chime, read aloud); asks stay open until someone marks them done.
+- **A LifeSwitch brief and focus**: the kill-criterion count and pace first, then what your
+  co-founder left you, then new leads or code. *“What should I focus on today?”* starts with
+  asks waiting on you.
+- **Code as GitHub sees it**: *“what shipped this week?”*, *“any open pull requests?”*.
+- **Hosted on Render** for both founders (`AIOS_HOSTED=1`): a sign-in per founder, Claude as
+  the model, LifeSwitch read through GitHub, state backed up to MongoDB, and no git, npm or
+  shell at all. Your Mac links to it so both share one board and one set of notes. Step by
+  step: **[docs/HQ-DEPLOY.md](docs/HQ-DEPLOY.md)**.
+
+What follows describes the Mac build, which keeps everything that needs the checkout.
 
 A voice-first mission control over **your** projects. A procedural 3D brain at the centre lights
 up as real work moves through it: the orchestrator plans, memory recalls, the research and
@@ -203,7 +224,14 @@ every HUD reconnects, sees a new boot id and voids its approval cards, exactly a
 
 ## Safety model
 
-- Binds to **127.0.0.1** only. Every API call needs a loopback `Host`, same-origin
+- **Hosted HQ** (`AIOS_HOSTED=1`): every page and API call needs a signed, HttpOnly session
+  cookie from a founder's access code (`AIOS_ACCESS_<NAME>`, 10+ characters; deleting it
+  revokes that founder at once), a per-session token embedded in the page, and a same-origin
+  request. Sign-in is throttled. The repository tools (`git.*`, `env.*`, `patch.*`, `tests.run`)
+  are not registered at all, so nothing can run a process on the server; commands that need
+  them answer “that runs on Roman's Mac”. Loopback services are not probed. Details in
+  [docs/HQ-DEPLOY.md](docs/HQ-DEPLOY.md).
+- On a Mac it binds to **127.0.0.1** only. Every API call needs a loopback `Host`, same-origin
   `Origin`/`Sec-Fetch-Site`, and a per-boot token embedded in the page (defeats CSRF and DNS
   rebinding). Security headers forbid framing.
 - Tools are registered with a tier and **unknown tools are denied**:
@@ -255,7 +283,16 @@ AIOS_DATA_DIR=$(mktemp -d) npm start &   # throwaway state: the e2e run drafts a
 npm run e2e               # 20 checks in real Chromium + screenshots in artifacts/e2e/, including
                           # the full voice loop: a recorded "Jarvis, brief me." played into a fake
                           # mic → Whisper → answer, by tapping the mic and by holding Space
+
+# The hosted HQ, two founders in two browsers (19 checks + screenshots in artifacts/hq-e2e/):
+AIOS_HOSTED=1 AIOS_SESSION_SECRET=$(openssl rand -base64 36) AIOS_ACCESS_ROMAN=roman-test-code \
+  AIOS_ACCESS_JANSEN=jansen-test-code AIOS_DATA_DIR=$(mktemp -d) PORT=3340 npm run start:hosted &
+HQ_ROMAN=roman-test-code HQ_JANSEN=jansen-test-code node scripts/hq-e2e.mjs
 ```
+
+`tests/hosted.test.ts` runs the hosted runtime against a mocked GitHub, `tests/team-link.test.ts`
+links a Mac runtime to the real `/api/link` route, and `tests/state-sync.test.ts` round-trips
+the state through MongoDB when `AIOS_TEST_MONGODB_URI` points at a throwaway database.
 
 ## Limits, plainly
 
@@ -267,7 +304,14 @@ npm run e2e               # 20 checks in real Chromium + screenshots in artifact
 - The routine scheduler is in-process and runs while a HUD is open — not Inngest.
 - Memory search needs `embeddinggemma:300m` pulled for retrieval by meaning (else hashed n-grams); pgvector isn't used.
 - Model weights don't change from use: “learning” is the memory layer above, not fine-tuning.
-- Single-user and local by design; there is no hosted/multi-user mode.
+- The hosted HQ is for a small team (the founders in `team`), not a multi-tenant service: one
+  server process, file-backed state mirrored to MongoDB every 5 seconds (a crash can lose those
+  last seconds), and on Render's free tier a one-minute wake-up after 15 idle minutes. Routines
+  run there only while someone has the HQ open, as on the Mac.
+- On the hosted HQ, J.A.R.V.I.S. hears you through the browser's recognizer (Chrome sends audio
+  to Google; Safari to Apple) and speaks with the browser's voice; local Whisper and the Daniel
+  voice are Mac-only. Learning facts from conversation needs the local model, so it happens on
+  the Mac only; “remember that…” works everywhere.
 - The console shows one `THREE.Clock` deprecation warning that comes from inside React Three Fiber.
 
 State lives in `.aios/` (memory, audit log, outbox, announced interrupts) — delete it to start fresh.

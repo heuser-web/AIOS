@@ -1,7 +1,7 @@
 import { DecisionRequestSchema } from '@aios/agents';
 import { ndjson, parseBody } from '@/server/http';
 import { getRuntime } from '@/server/runtime';
-import { guard } from '@/server/security';
+import { actorOf, guard } from '@/server/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,5 +13,5 @@ export async function POST(request: Request): Promise<Response> {
   const body = await parseBody(request, DecisionRequestSchema);
   if (!body.ok) return body.response;
   const aios = getRuntime();
-  return ndjson(request, (emit, signal) => aios.orchestrator.decide(body.data, emit, signal));
+  return ndjson(request, (emit, signal) => aios.orchestratorFor(actorOf(request)).decide(body.data, emit, signal));
 }

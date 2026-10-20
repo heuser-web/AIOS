@@ -34,15 +34,74 @@ export const IntentSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('help') }),
   z.object({ kind: z.literal('playbook'), project }),
   z.object({ kind: z.literal('counsel'), question: z.string().min(1), project }),
+  // The founders' channel and the code as GitHub sees it.
+  z.object({ kind: z.literal('team_post'), text: z.string().min(1), teamKind: z.enum(['note', 'ask', 'decision']), to: z.string().optional() }),
+  z.object({ kind: z.literal('team_read'), from: z.string().optional() }),
+  z.object({ kind: z.literal('team_asks'), of: z.string().optional() }),
+  z.object({ kind: z.literal('code_activity'), project }),
   z.object({ kind: z.literal('ask'), question: z.string().min(1) }),
 ]);
 export type Intent = z.infer<typeof IntentSchema>;
 export type IntentKind = Intent['kind'];
 
+/** A teammate as the grammar hears them: an id and every way the name is said. */
+export interface SpokenMember {
+  id: string;
+  names: readonly string[];
+}
+
 export interface IntentContext {
   /** Resolves a spoken or typed project reference to a project id. */
   findProject?: (text: string) => string | undefined;
+  /** The team, for "tell Jansen…" and "what did Roman say?". */
+  members?: readonly SpokenMember[];
 }
+
+/** Team members from config in the grammar's shape. */
+export function spokenMembers(members: ReadonlyArray<{ id: string; name: string; fullName?: string | undefined; aliases?: readonly string[] }>): SpokenMember[] {
+  return members.map((m) => ({ id: m.id, names: [m.name, ...(m.fullName ? [m.fullName] : []), ...(m.aliases ?? [])].map((n) => n.toLowerCase().trim()).filter(Boolean) }));
+}
+
+/** The member named at the very start of `rest`, and what follows the name. */
+function memberLead(rest: string, members: readonly SpokenMember[]): { id: string; remainder: string } | null {
+  let best: { id: string; length: number } | null = null;
+  for (const member of members) {
+    for (const name of member.names) {
+      if ((rest === name || rest.startsWith(`${name} `) || rest.startsWith(`${name},`) || rest.startsWith(`${name}:`)) && (!best || name.length > best.length)) best = { id: member.id, length: name.length };
+    }
+  }
+  return best ? { id: best.id, remainder: rest.slice(best.length).replace(/^[\s,:;-]+/, '') } : null;
+}
+
+/** A member named anywhere in `text` ("messages from Jansen"). */
+function memberIn(text: string, members: readonly SpokenMember[]): string | undefined {
+  const haystack = ` ${text.replace(/[^a-z0-9' ]+/g, ' ')} `;
+  let best: { id: string; length: number } | undefined;
+  for (const member of members) for (const name of member.names) if (haystack.includes(` ${name} `) && (!best || name.length > best.length)) best = { id: member.id, length: name.length };
+  return best?.id;
+}
+
+/** "know that the firm called" → "The firm called"; "to call the firm" → "Call the firm". */
+function messageBody(original: string, remainderLength: number): { text: string; imperative: boolean } {
+  let body = original.slice(original.length - remainderLength).trim();
+  body = body.replace(/^know\b[\s,:]*/i, '').replace(/^(?:that|about)\b[\s,:]*/i, '');
+  const imperative = /^to\s+\S/i.test(body);
+  if (imperative) body = body.replace(/^to\s+/i, '');
+  body = body.replace(/^[\s,:;-]+/, '');
+  return { text: body.charAt(0).toUpperCase() + body.slice(1), imperative };
+}
+
+const TELL = /^(?:tell|message|text|ping|let|notify|update|inform|remind)\s+(.+)$/;
+const ASK_MEMBER = /^ask\s+(.+)$/;
+const NOTE_FOR = /^(?:a\s+)?(?:note|message|memo)\s+(?:for|to)\s+(.+)$/;
+const LEAVE_FOR = /^(?:leave|send|write|drop)\s+(.+?)\s+an?\s+(?:note|message|memo)\b[\s,:]*(.+)$/;
+const POST_TEAM = /^(?:post|send|share|put|drop|leave|write)\s+(?:a\s+|this\s+)?(?:note\s+|message\s+|update\s+)?(?:to|in|on|for)\s+(?:the\s+)?(?:team|channel|team channel|founders|founders'? channel|board|team board|hq)\b[\s,:]*(?:that\s+)?(.+)$/;
+const DECISION = /^(?:log|record|file|note)\s+(?:a\s+|the\s+|our\s+|this\s+)?decision\b[\s,:]*(?:that\s+)?(.+)$|^decision\s*[:,]\s*(.+)$/;
+const WE_DECIDED = /^we(?:'ve| have)?\s+(?:just\s+|officially\s+)?decided\s+(?:that\s+)?(.+)$/;
+const TEAM_READ_ANY = /^(?:are there\s+)?(?:any|new|unread)\s+(?:new\s+|unread\s+)?(?:team\s+)?(?:messages|notes|updates)\b|^(?:read|check|open|show)\s+(?:me\s+)?(?:the\s+|my\s+|our\s+)?(?:team\s+|founders'?\s+)?(?:channel|messages|thread|board)\b|^(?:team|founders'?)\s+(?:update|channel|messages|thread|news|board)\b|^(?:catch me up on|update me on|what'?s new (?:with|in|on))\s+(?:the\s+)?(?:team|channel|board)\b|^(?:messages|notes|anything)\s+from\s+\w/;
+const TEAM_READ_MEMBER = /^(?:what did|what has|has|did)\s+(.+?)\s+(?:say|said|post(?:ed)?|write|written|wrote|sen[dt]|leave|left|ask(?:ed)?|repl(?:y|ied)|answer(?:ed)?|message[ds]?)\b|^what'?s new (?:with|from)\s+(.+)$/;
+const TEAM_ASKS = /^what (?:does|did|do)\s+(.+?)\s+need\b|^what do i owe\s+(.+)$|^(?:who(?:'s| is)|is anyone)\s+waiting on me\b|^(?:any|my|open|pending|outstanding)\s+(?:open\s+)?(?:asks|requests|action items)\b|^what (?:asks|requests) are (?:open|pending|waiting)\b/;
+const CODE = /\b(?:latest|recent|new|last)\s+(?:commits?|pushes|code changes)\b|\bpull requests?\b|\b(?:open|any)\s+prs?\b|^what(?:'s| has| have)?\s+(?:shipped|been shipped|landed|been pushed|been merged|been committed)\b|\bwhat(?:'s| is)\s+new in the code\b|\bcode (?:activity|update|news)\b|\bwho (?:pushed|committed|merged)\b|^what did\s+.+?\s+(?:ship|push|commit|merge)\b/;
 
 export interface NormalizedUtterance {
   /** Lower-cased, wake word and courtesy removed — used for matching. */
@@ -119,6 +178,10 @@ export function parseIntent(raw: string, context: IntentContext = {}): Intent {
   if (DENY.test(text) && words(text) <= 6) return { kind: 'deny' };
   if (CANCEL.test(text) && words(text) <= 4) return { kind: 'cancel' };
 
+  // The founders' channel comes before every command: "tell Jansen to run the tests" is a message, not a test run.
+  const team = parseTeam(text, original, context.members ?? [], /\?\s*$/.test(raw.trim()));
+  if (team) return team;
+
   if (/^(?:help|commands|what can you do|what are your (?:commands|capabilities)|capabilities|how do i use (?:you|this))\b/.test(text)) return { kind: 'help' };
   if (/\b(?:neural )?diagnostic\b|\b(?:run|start|launch|play|show me) (?:the |a |your )?demo\b|\bdemo (?:sequence|mode|run)\b|\bself[- ]?test\b|show me what you (?:can do|got)|run (?:the )?(?:full )?sequence/.test(text)) return { kind: 'diagnostic' };
 
@@ -134,6 +197,7 @@ export function parseIntent(raw: string, context: IntentContext = {}): Intent {
     /^recall\s+(.+)$/.exec(text);
   if (memory?.[1]) return { kind: 'memory_search', query: original.slice(original.length - memory[1].length) };
 
+  if (CODE.test(text)) return withProject('code_activity');
   if (/^(?:apply|merge|land)\b.*\b(?:patch|fix|change|changes|diff|it)\b/.test(text)) return withProject('apply_patch');
   if (/\b(?:run|execute|kick off|start|launch|fire(?: off)?|trigger)\b.*\b(?:tests?|test suite|suite|specs?|checks?|lint|typecheck|type check)\b/.test(text) || /^(?:the )?(?:tests?|test suite)\b/.test(text)) {
     return withProject('run_tests');
@@ -177,25 +241,87 @@ export function parseIntent(raw: string, context: IntentContext = {}): Intent {
   return { kind: 'ask', question: original };
 }
 
+/** "tell Jansen…", "ask Roman to…", "log a decision…", "any messages?", "what does Jansen need?". */
+function parseTeam(text: string, original: string, members: readonly SpokenMember[], asked: boolean): Intent | null {
+  if (!members.length) return null;
+  const post = (remainderLength: number, kind: 'note' | 'ask' | 'decision', to?: string): Intent | null => {
+    const body = messageBody(original, remainderLength);
+    if (!body.text) return null;
+    const teamKind = kind === 'note' && body.imperative ? 'ask' : kind;
+    return { kind: 'team_post', text: body.text, teamKind, ...(to ? { to } : {}) };
+  };
+
+  const decision = DECISION.exec(text);
+  if (decision) {
+    const clause = decision[1] ?? decision[2] ?? '';
+    if (clause) return post(clause.length, 'decision');
+  }
+  // "We decided X, so should we…?" is a question that mentions a decision, not one to file.
+  const decided = asked ? null : WE_DECIDED.exec(text);
+  if (decided?.[1]) return post(decided[1].length, 'decision');
+  const tell = TELL.exec(text);
+  if (tell?.[1]) {
+    const lead = memberLead(tell[1], members);
+    if (lead?.remainder) return post(lead.remainder.length, /^remind\b/.test(text) ? 'ask' : 'note', lead.id);
+  }
+  const ask = ASK_MEMBER.exec(text);
+  if (ask?.[1]) {
+    const lead = memberLead(ask[1], members);
+    if (lead?.remainder) return post(lead.remainder.length, 'ask', lead.id);
+  }
+  const noteFor = NOTE_FOR.exec(text);
+  if (noteFor?.[1]) {
+    const lead = memberLead(noteFor[1], members);
+    if (lead?.remainder) return post(lead.remainder.length, 'note', lead.id);
+  }
+  const leave = LEAVE_FOR.exec(text);
+  if (leave?.[1] && leave[2]) {
+    const lead = memberLead(leave[1], members);
+    if (lead && !lead.remainder) return post(leave[2].length, 'note', lead.id);
+  }
+  const posted = POST_TEAM.exec(text);
+  if (posted?.[1]) return post(posted[1].length, 'note');
+
+  const asks = TEAM_ASKS.exec(text);
+  if (asks) {
+    const named = asks[1] ?? asks[2];
+    const of = named ? memberIn(named, members) : undefined;
+    if (!named || of) return of ? { kind: 'team_asks', of } : { kind: 'team_asks' };
+  }
+  const readMember = TEAM_READ_MEMBER.exec(text);
+  if (readMember) {
+    const from = memberIn(readMember[1] ?? readMember[2] ?? '', members);
+    if (from) return { kind: 'team_read', from };
+  }
+  if (TEAM_READ_ANY.test(text)) {
+    const from = memberIn(text, members);
+    return from ? { kind: 'team_read', from } : { kind: 'team_read' };
+  }
+  return null;
+}
+
+/** Commands that read a checkout or run git and npm: they exist only where the code is on disk (not on the hosted HQ). */
+export const CHECKOUT_INTENTS: ReadonlySet<IntentKind> = new Set(['diagnostic', 'review_changes', 'env_drift', 'run_tests', 'commit_plan', 'apply_patch']);
+
 /** Commands the HUD offers in the palette and the help card. */
 export const COMMAND_EXAMPLES: ReadonlyArray<{ say: string; kind: IntentKind; hint: string }> = [
-  { say: 'Run the neural diagnostic', kind: 'diagnostic', hint: 'Full end-to-end run on your most active project' },
-  { say: 'Brief me', kind: 'brief', hint: 'Portfolio, deadlines and services in three sentences' },
-  { say: 'What should I focus on today?', kind: 'focus', hint: 'Priority from deadlines, activity and open work' },
-  { say: 'Status on GoMojo', kind: 'project_status', hint: 'Branch, uncommitted work, planning position' },
-  { say: 'Check env drift in LifeSwitch', kind: 'env_drift', hint: 'Keys the code reads that the template never mentions' },
-  { say: 'Review the uncommitted changes in GoMojo', kind: 'review_changes', hint: 'Read-only diff review' },
-  { say: 'How should I commit the Roblox kit?', kind: 'commit_plan', hint: 'Explicit-path staging plan — never git add -A' },
-  { say: 'Run the LifeSwitch tests', kind: 'run_tests', hint: 'Executes code, so it asks for authorization' },
-  { say: 'Apply the patch', kind: 'apply_patch', hint: 'Writes a staged patch into the repo — asks first' },
-  { say: 'Research the CRM AI provider decision', kind: 'research', hint: 'Cited answer from your planning docs' },
+  { say: 'Brief me', kind: 'brief', hint: 'Kill-criterion count, the next date, your co-founder and the code in three sentences' },
+  { say: 'What should I focus on today?', kind: 'focus', hint: 'One action: open asks, new leads, pace, then the next step on file' },
+  { say: 'How are LifeSwitch sales?', kind: 'sales', hint: 'Live CRM numbers: conversations, pace, pilots, paying firms, stage moves' },
+  { say: 'Any new leads?', kind: 'sales', hint: 'Website leads waiting in the CRM inbox' },
+  { say: 'Tell Jansen the Reno firm wants a demo Thursday', kind: 'team_post', hint: 'Posts to the founders’ channel; he hears it if he is online' },
+  { say: 'Ask Jansen to send the pilot terms', kind: 'team_post', hint: 'An ask: it stays open on the board until someone marks it done' },
+  { say: 'Log a decision: the attorney pilot is free for 60 days', kind: 'team_post', hint: 'Filed as a decision both founders can find later' },
+  { say: 'Any messages?', kind: 'team_read', hint: 'What your co-founder left since you last looked' },
+  { say: 'What does Jansen need from me?', kind: 'team_asks', hint: 'Open asks waiting on you, oldest first' },
+  { say: 'Deadlines', kind: 'deadlines', hint: 'Sales loop, paid SKU, feature freeze, kill criterion' },
+  { say: 'What shipped this week?', kind: 'code_activity', hint: 'Recent commits and open pull requests on GitHub' },
+  { say: 'Status on LifeSwitch', kind: 'project_status', hint: 'Branch, last commit, planning position' },
+  { say: 'Should we make the attorney pilot free?', kind: 'counsel', hint: 'A verdict first, measured against your own deadlines and rules' },
+  { say: 'Research the launch checklist', kind: 'research', hint: 'Cited answer from the LifeSwitch documents' },
   { say: 'What do you remember about the kill criterion?', kind: 'memory_search', hint: 'Hybrid BM25 + vector recall' },
-  { say: 'Remember that Reno launches after Vegas', kind: 'remember', hint: 'Writes a semantic memory' },
-  { say: 'Forget that Reno launches after Vegas', kind: 'forget', hint: 'Removes the closest note you taught me' },
-  { say: 'Check services', kind: 'services', hint: 'Ollama, Investor Council, Roblox proxy' },
-  { say: 'How is my investor account doing?', kind: 'investing', hint: 'Equity, percent up since the start and today' },
-  { say: 'How are LifeSwitch sales?', kind: 'sales', hint: 'Live CRM numbers: kill criterion, pilots, stage moves' },
-  { say: 'Deadlines', kind: 'deadlines', hint: 'Live from your GSD key dates' },
-  { say: 'Should I keep building the CRM or start selling?', kind: 'counsel', hint: 'A verdict first, measured against your own deadlines and rules' },
-  { say: 'What can I ask about GoMojo?', kind: 'playbook', hint: 'Tailored prompts for one venture' },
+  { say: 'Remember that the Reno firm prefers mornings', kind: 'remember', hint: 'A shared note both founders’ J.A.R.V.I.S. know' },
+  { say: 'Review the uncommitted changes in LifeSwitch', kind: 'review_changes', hint: 'Read-only diff review (on the Mac with the checkout)' },
+  { say: 'Run the LifeSwitch tests', kind: 'run_tests', hint: 'Executes code, so it asks for authorization (Mac only)' },
+  { say: 'What can I ask?', kind: 'playbook', hint: 'The LifeSwitch playbook on the panel' },
 ];

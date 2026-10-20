@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'AIOS · J.A.R.V.I.S.',
-  description: "Roman's mission control: a voice-first neural HUD over LifeSwitch, GoMojo, the Roblox kit, Cleo and the rest of the portfolio.",
+  title: 'LifeSwitch HQ · J.A.R.V.I.S.',
+  description: "The LifeSwitch founders' command center: live sales against the kill criterion, a shared board, and a voice-first chief of staff.",
   robots: { index: false, follow: false },
 };
 

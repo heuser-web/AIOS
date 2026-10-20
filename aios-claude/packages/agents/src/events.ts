@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MemoryTierSchema } from '@aios/memory/types';
+import { TeamMessageSchema } from './team';
 
 /**
  * The neural bus contract. Every event the orchestrator emits, and every request
@@ -150,6 +151,9 @@ export const PushEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('kill_switch'), engaged: z.boolean(), reason: z.string().nullable(), at: z.number() }),
   z.object({ type: z.literal('approvals'), pending: z.array(ApprovalCardSchema) }),
   z.object({ type: z.literal('heartbeat'), at: z.number() }),
+  // The founders' channel: a message posted, an ask closed or reopened; who has a HUD open.
+  z.object({ type: z.literal('team'), change: z.enum(['posted', 'done', 'reopened']), message: TeamMessageSchema }),
+  z.object({ type: z.literal('presence'), online: z.array(z.string()) }),
 ]);
 export type PushEvent = z.infer<typeof PushEventSchema>;
 

@@ -353,7 +353,7 @@ describe('live feeds and discovery (read-only)', () => {
 });
 
 /** The real runtime on this machine: Cursor folders on the board, and the money questions answered by voice. */
-describe.skipIf(!existsSync(expandHome('~/GoInvesting')))('orchestrator with live feeds (read-only)', () => {
+describe.skipIf(!existsSync(expandHome('~/TagDataLatest/TagData_fullstack')))('LifeSwitch HQ on the live config (read-only)', () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'aios-feeds-live-'));
   afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
   // No sales link in this env: the answer must say how to make one, not fail.
@@ -367,16 +367,17 @@ describe.skipIf(!existsSync(expandHome('~/GoInvesting')))('orchestrator with liv
     return { said, events };
   }
 
-  it('puts Cursor folders on the board and registers both money watches', () => {
-    expect(runtime.config.projects.some((p) => p.source === 'cursor')).toBe(true);
+  it('watches LifeSwitch only: no Cursor folders, no investing watch, the sales watch on', () => {
+    expect(runtime.config.projects.some((p) => p.source === 'cursor')).toBe(false);
+    expect(runtime.portfolio.projects.map((p) => p.id)).toEqual(['lifeswitch']);
     const ids = runtime.scheduler.list().map((r) => r.id);
-    expect(ids).toEqual(expect.arrayContaining(['investing-watch', 'sales-watch']));
+    expect(ids).toContain('sales-watch');
+    expect(ids).not.toContain('investing-watch');
   });
 
-  it('answers the investor account question', async () => {
+  it('says plainly that no investor account is wired up', async () => {
     const { said } = await ask('How is my investor account doing?');
-    // Either the numbers, or (when the API is slow or off) a plain account of why not.
-    expect(said).toMatch(/investor account(?: stands at \$[\d,]+, (?:up|down) [\d.]+% since the \$100,000 start|, Boss: the Investor Council API .+\. Is Investor Council running\?)/);
+    expect(said).toMatch(/^No investor account is wired up, Boss\./);
   }, 20_000);
 
   it('explains how to connect sales when no link is set', async () => {
@@ -386,10 +387,12 @@ describe.skipIf(!existsSync(expandHome('~/GoInvesting')))('orchestrator with liv
     expect(JSON.stringify(steps)).toContain('LIFESWITCH_SALES_FEED_URL=<the link>');
   });
 
-  it('briefs with the money sentence when the Investor Council is up', async () => {
-    const inv = await runtime.portfolio.investing(true);
-    const { said } = await ask('brief me');
-    if (inv?.ok) expect(said).toMatch(/The investor account is (?:up|down) [\d.]+% since the \$100,000 start/);
-    expect(said.length).toBeGreaterThan(20);
+  it('briefs on LifeSwitch alone, from the kill criterion down', async () => {
+    const { said, events } = await ask('brief me');
+    expect(said).toMatch(/^Boss, \d+ days to LifeSwitch's kill criterion, and I can't count conversations until the sales link is connected\./);
+    expect(said).not.toMatch(/GoMojo|investor|Roblox|leads the board/i);
+    const report = events.find((e) => e.type === 'artifact') as { artifact?: { title: string; body: string } } | undefined;
+    expect(report?.artifact?.title).toBe('LifeSwitch HQ — brief');
+    expect(report?.artifact?.body).toContain('Channel: 0 unread, 0 open asks waiting on you (from Jansen)');
   }, 30_000);
 });

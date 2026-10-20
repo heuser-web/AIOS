@@ -17,6 +17,9 @@ export function SettingsPanel() {
   const stt = useJarvisStore((s) => s.stt);
   const mic = useJarvisStore((s) => s.mic);
   const [realtime, setRealtime] = useState<{ configured: boolean; on: boolean }>({ configured: false, on: false });
+  // The founder's own name is a callsign option; another founder's is not.
+  const myName = useJarvisStore((s) => s.team?.members.find((m) => m.id === s.team?.me)?.name ?? null);
+  const callsigns = myName ? [...CALLSIGN_OPTIONS.filter((c) => c !== 'Roman'), myName] : [...CALLSIGN_OPTIONS];
   const [custom, setCustom] = useState('');
   const [inputs, setInputs] = useState<Array<{ deviceId: string; label: string }>>([]);
   useEffect(() => {
@@ -57,7 +60,7 @@ export function SettingsPanel() {
         <fieldset>
           <legend>Callsign</legend>
           <div className="chips">
-            {CALLSIGN_OPTIONS.map((c) => (
+            {callsigns.map((c) => (
               <button key={c} type="button" className={settings.callsign === c ? 'is-on' : ''} aria-pressed={settings.callsign === c} onClick={() => updateSettings({ callsign: c })}>
                 {c}
               </button>

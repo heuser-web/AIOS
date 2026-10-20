@@ -1,7 +1,7 @@
 import { CancelRequestSchema } from '@aios/agents';
 import { json, parseBody } from '@/server/http';
 import { getRuntime } from '@/server/runtime';
-import { guard } from '@/server/security';
+import { actorOf, guard } from '@/server/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,5 +11,5 @@ export async function POST(request: Request): Promise<Response> {
   if (denied) return denied;
   const body = await parseBody(request, CancelRequestSchema);
   if (!body.ok) return body.response;
-  return json({ cancelled: getRuntime().orchestrator.cancel(body.data.runId) });
+  return json({ cancelled: getRuntime().orchestratorFor(actorOf(request)).cancel(body.data.runId) });
 }

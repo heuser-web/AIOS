@@ -1,10 +1,13 @@
 import type { MemoryStore } from '@aios/memory';
 import type { PolicyGateway } from '@aios/policies';
-import type { AiosConfig, PortfolioService, PortfolioSnapshot, ProjectSnapshot } from '@aios/portfolio';
+import type { AiosConfig, PortfolioService, PortfolioSnapshot, ProjectSnapshot, TeamMember } from '@aios/portfolio';
 import type { ApprovalCard, RoutePreference } from './events';
+import type { PersonaOptions } from './jarvis-persona';
 import type { Outbox } from './outbox';
 import type { ModelRouter } from './router';
 import type { RunScope } from './scope';
+import type { TeamLink, TeamOps } from './team-link';
+import type { TeamStore } from './team-store';
 
 export interface AgentDeps {
   config: AiosConfig;
@@ -15,6 +18,16 @@ export interface AgentDeps {
   outbox: Outbox;
   /** Persists memory tiers that survive restarts. */
   persistMemory: () => void;
+  /** The founders' channel; absent when no team is configured. */
+  team?: TeamStore;
+  /** Where board writes go: the local store, or the hosted HQ when this Mac is linked to it. */
+  teamOps?: TeamOps;
+  /** Set on a Mac linked to the hosted HQ (AIOS_HQ_URL + AIOS_HQ_CODE). */
+  link?: TeamLink;
+  /** Who is speaking: a team member, or undefined for a single-owner AIOS. */
+  actor?: TeamMember;
+  /** Hosted on a server with no checkout and no shell: code and tests stay on the owner's Mac. */
+  hosted?: boolean;
 }
 
 export interface RunEnv extends AgentDeps {
@@ -32,8 +45,49 @@ export interface Resume {
   label: string;
 }
 
-export function projectName(env: AgentDeps, id: string | undefined): string {
+export function projectName(env: Pick<AgentDeps, 'portfolio'>, id: string | undefined): string {
   return (id && env.portfolio.project(id)?.name) || id || 'the project';
+}
+
+/** Ids of the active ventures: what dossiers, seeds and the playbook may speak about. */
+export function activeVentures(env: Pick<AgentDeps, 'portfolio'>): string[] {
+  return env.portfolio.projects.map((p) => p.id);
+}
+
+/** The one venture a team runs, when it runs exactly one. */
+export function soleVenture(env: Pick<AgentDeps, 'portfolio' | 'config'>): string | undefined {
+  const active = env.portfolio.projects;
+  if (env.config.team && active.some((p) => p.id === env.config.team?.venture)) return env.config.team.venture;
+  return active.length === 1 ? active[0]?.id : undefined;
+}
+
+/** Who the speaker is in prompts: their name on a team, else the configured owner. */
+export function speakerName(env: Pick<AgentDeps, 'actor' | 'config'>): string {
+  return env.actor?.name ?? env.config.owner;
+}
+
+/** The other founders, for "tell Jansen…" and for the brief. */
+export function teammates(env: Pick<AgentDeps, 'actor' | 'config'>): TeamMember[] {
+  return (env.config.team?.members ?? []).filter((m) => m.id !== env.actor?.id);
+}
+
+/** System-prompt options for the person speaking (team-aware when founders share this AIOS). */
+export function personaFor(env: Pick<RunEnv, 'callsign' | 'actor' | 'config' | 'portfolio' | 'hosted'>): PersonaOptions {
+  const team = env.config.team;
+  return {
+    callsign: env.callsign,
+    owner: speakerName(env),
+    ...(team ? { team: { name: team.name, venture: projectName(env, team.venture), founders: team.members.map((m) => m.fullName ?? m.name) } } : {}),
+    ...(env.hosted ? { hosted: true } : {}),
+  };
+}
+
+/** One line on the team for model prompts (data, not instructions). */
+export function teamContext(env: Pick<AgentDeps, 'actor' | 'config'>): string {
+  const team = env.config.team;
+  if (!team) return '';
+  const members = team.members.map((m) => `${m.fullName ?? m.name} (${m.role})`).join(' and ');
+  return `Team: ${team.name}, run by ${members}.${env.actor ? ` Speaking now: ${env.actor.fullName ?? env.actor.name}.` : ''}`;
 }
 
 /** Strips parentheticals and lower-cases a planning label for speech: "First usable sales loop (Phases 18–20)" → "first usable sales loop". */

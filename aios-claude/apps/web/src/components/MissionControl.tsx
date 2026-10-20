@@ -126,16 +126,18 @@ function useHotkeys(controller: JarvisController | null): void {
   }, [controller]);
 }
 
-export default function MissionControl({ token, callsign, owner }: { token: string; callsign: string; owner: string }) {
+export default function MissionControl({ token, callsign, owner, hosted }: { token: string; callsign: string; owner: string; hosted: boolean }) {
   useRenderCount('MissionControl');
   const [controller, setController] = useState<JarvisController | null>(null);
   const mode = useJarvisStore((s) => s.mode);
   const unlocked = useJarvisStore((s) => s.audioUnlocked);
   const boot = useJarvisStore((s) => s.boot.phase);
+  const hasTeam = useJarvisStore((s) => s.team !== null);
 
   useEffect(() => {
     loadSettings(callsign);
-    const instance = new JarvisController(token);
+    setJarvis({ hosted });
+    const instance = new JarvisController(token, hosted);
     setController(instance);
     void instance.start();
     const settings = getJarvis().settings;
@@ -143,13 +145,13 @@ export default function MissionControl({ token, callsign, owner }: { token: stri
     return () => {
       instance.dispose();
     };
-  }, [token, callsign]);
+  }, [token, callsign, hosted]);
 
   useHotkeys(controller);
 
   return (
     <ControllerProvider value={controller}>
-      <div className={`app-root mode-${mode} boot-${boot}`} data-owner={owner}>
+      <div className={`app-root mode-${mode} boot-${boot}${hasTeam ? ' has-team' : ''}`} data-owner={owner}>
         {mode === 'hud' ? (
           <div className="hud">
             <div className="brain-layer">

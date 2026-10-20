@@ -1,7 +1,9 @@
 import type { PortfolioSnapshot, ProjectSnapshot, ServiceHealth } from '@aios/portfolio';
-import { ago, nextStepOf, projectName, sinceMonth, spokenDate, spokenLabel, type RunEnv } from '../context';
+import { ago, nextStepOf, projectName, sinceMonth, soleVenture, spokenDate, spokenLabel, teammates, type RunEnv } from '../context';
 import { capitalize, humanList, pick, relativeDays, spokenCount } from '../jarvis-persona';
-import { feedsSentence } from './feeds';
+import { asksFor, unreadFor, type TeamMessage } from '../team';
+import { feedsSentence, salesClause, STAGE_LABEL } from './feeds';
+import { gist } from './team';
 
 export async function readSnapshot(env: RunEnv, parentId: string | null, force = false): Promise<PortfolioSnapshot | null> {
   const { scope } = env;
@@ -33,9 +35,9 @@ export function servicesSentence(services: ServiceHealth[]): string {
   return `${capitalize(humanList(down.map((s) => serviceNoun(s.name))))} ${down.length === 1 ? "isn't" : "aren't"} answering; the rest are fine.`;
 }
 
-/** Commit subjects read aloud without conventional-commit prefixes or [TAGS]. */
+/** Commit subjects read aloud without conventional-commit prefixes ("feat(crm): ") or [TAGS]; "CRM: …" stays. */
 export function speakableSubject(subject: string, max = 80): string {
-  const clean = subject.replace(/^\w+(?:\([^)]*\))?!?:\s*/, '').replace(/\[[^\]]+\]\s*/g, '').replace(/\s+/g, ' ').trim();
+  const clean = subject.replace(/^(?:feat|fix|chore|docs|refactor|perf|test|tests|build|ci|style|revert|wip)(?:\([^)]*\))?!?:\s*/i, '').replace(/\[[^\]]+\]\s*/g, '').replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
   const cut = clean.slice(0, max);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).replace(/[\s,;:—-]+$/, '')}…`;
@@ -57,7 +59,118 @@ function projectTable(snapshot: PortfolioSnapshot): string {
   return [header, ...rows].map((r) => r.join('\t')).join('\n');
 }
 
+/** What the founders' channel holds for the speaker: unread messages and open asks. */
+function channelFor(env: RunEnv): { unread: TeamMessage[]; asks: TeamMessage[] } {
+  if (!env.team || !env.actor) return { unread: [], asks: [] };
+  const messages = env.team.list(200);
+  return { unread: unreadFor(messages, env.actor.id, env.team.lastRead(env.actor.id)), asks: asksFor(messages, env.actor.id) };
+}
+
+/**
+ * The brief for a team running one venture: the number that decides the company, what the
+ * other founder left, then leads or code. Three sentences; the full picture on the panel.
+ */
+async function ventureBrief(env: RunEnv, id: string): Promise<void> {
+  const { scope, callsign } = env;
+  scope.phase('THINKING');
+  scope.lobe('orchestrator', 1, 'Plan briefing');
+  const name = projectName(env, id);
+  const plan = scope.step('orchestrator', `Plan: ${name} briefing`, { detail: 'Kill criterion → founders\' channel → leads → code → three sentences' });
+  const snapshot = await readSnapshot(env, plan.id);
+  const project = snapshot?.projects.find((p) => p.id === id);
+  if (!snapshot || !project) return plan.fail('Portfolio unavailable');
+  plan.done();
+  scope.route('operations', 'orchestrator');
+  scope.lobe('orchestrator', 0.8, 'Compose');
+  const sales = snapshot.feeds.sales?.ok ? snapshot.feeds.sales.feed : null;
+  const dates = snapshot.deadlines.filter((d) => d.project === id && d.daysLeft >= 0);
+  const kill = dates.find((d) => /kill/i.test(d.label));
+  const next = dates.find((d) => !/kill/i.test(d.label)) ?? null;
+  const { unread, asks } = channelFor(env);
+  const mates = teammates(env).map((m) => m.name);
+
+  const pace = sales ? (sales.killCriterion.conversations.behindBy > 0 ? `, ${sales.killCriterion.conversations.behindBy} behind pace` : ', on pace') : '';
+  const first = sales
+    ? `${callsign}, ${name} has ${salesClause(sales)}${pace}.`
+    : kill
+      ? `${callsign}, ${spokenCount(kill.daysLeft, 'day')} to ${name}'s kill criterion, and I can't count conversations until the sales link is connected.`
+      : `${callsign}, ${name} has no sales numbers or kill-criterion date on file.`;
+
+  let second = '';
+  // An unread open ask is counted once, as an ask.
+  const notes = unread.filter((m) => !(m.kind === 'ask' && !m.done));
+  if (notes.length || asks.length) {
+    const from = humanList([...new Set([...notes, ...asks].map((m) => env.team?.member(m.from)?.name ?? m.from))]);
+    const parts = [notes.length ? spokenCount(notes.length, 'new message') : '', asks.length ? spokenCount(asks.length, 'open ask') : ''].filter(Boolean);
+    const latest = (notes[notes.length - 1] ?? asks[0]) as TeamMessage;
+    second = `${from} left you ${parts.join(' and ')}; the latest: ${gist(latest.text, 80)}.`;
+  } else if (next) {
+    second = `The ${spokenLabel(next.label)} is due ${relativeDays(next.daysLeft)}.`;
+  }
+
+  const leads = sales?.inbound.newLeads ?? 0;
+  const move = sales?.recentMoves[0];
+  const commit = project.git?.lastCommit;
+  const third = leads > 0
+    ? `${capitalize(spokenCount(leads, 'new website lead'))} ${leads === 1 ? 'is' : 'are'} waiting in the CRM inbox.`
+    : move && Date.now() - Date.parse(move.at) < 3 * 86_400_000
+      ? `Latest move: ${move.firm} to ${STAGE_LABEL[move.to]}${move.by ? `, by ${move.by}` : ''}, ${ago(move.at)}.`
+      : commit
+        ? `The last commit landed ${ago(commit.date)}: “${speakableSubject(commit.subject, 60)}”.`
+        : '';
+
+  const detail = [
+    `${name} — ${project.tagline}`,
+    sales ? `Kill criterion ${sales.killCriterion.deadline}: ${sales.killCriterion.conversations.total}/${sales.killCriterion.conversations.target} conversations · pilot ${sales.killCriterion.pilot.best}/${sales.killCriterion.pilot.target} · paying ${sales.killCriterion.paying.count}/${sales.killCriterion.paying.target} · ${sales.killCriterion.conversations.pace}` : 'Sales link: not connected (no live CRM numbers)',
+    sales ? `Pipeline: ${Object.entries(sales.pipeline).filter(([, n]) => n > 0).map(([stage, n]) => `${STAGE_LABEL[stage as keyof typeof STAGE_LABEL] ?? stage} ${n}`).join(' · ') || 'empty'} · ${leads} new website leads` : '',
+    ...dates.map((d) => `Date: ${d.label} — ${d.date}${d.approximate ? ' (approx.)' : ''}, ${d.daysLeft} days`),
+    env.team && env.actor ? `Channel: ${notes.length} unread, ${asks.length} open asks waiting on you${mates.length ? ` (from ${humanList(mates)})` : ''}` : '',
+    project.git ? `Code: ${project.git.branch}${project.github ? ` on GitHub (${project.github.repo})` : ''} · ${project.git.commits30d} commits in 30 days · last ${commit ? `${commit.date.slice(0, 10)} “${commit.subject}”` : 'none'}${project.git.dirty ? ` · ${project.git.dirty} uncommitted` : ''}` : '',
+    project.github?.pulls.length ? `Open pull requests: ${project.github.pulls.map((p) => `#${p.number} ${p.title}`).join('; ')}` : '',
+    ...snapshot.services.filter((s) => s.alertOnDown && !s.ok).map((s) => `Service down: ${s.name}`),
+  ].filter(Boolean).join('\n');
+  scope.artifact({ kind: 'report', title: `${env.config.team?.name ?? name} — brief`, project: id, body: detail });
+  scope.say([first, second, third].filter(Boolean).join(' '));
+}
+
+/** Today's ladder for one venture: what the other founder is waiting on, then leads, pace, dates and the plan. */
+async function ventureFocus(env: RunEnv, id: string): Promise<void> {
+  const { scope, callsign } = env;
+  scope.phase('THINKING');
+  scope.lobe('orchestrator', 1, 'Prioritise');
+  const name = projectName(env, id);
+  const plan = scope.step('orchestrator', 'Plan: today\'s ladder', { detail: 'Asks waiting on you → new leads → pace → dates → next step on file' });
+  const snapshot = await readSnapshot(env, plan.id);
+  const project = snapshot?.projects.find((p) => p.id === id);
+  if (!snapshot || !project) return plan.fail('Portfolio unavailable');
+  const sales = snapshot.feeds.sales?.ok ? snapshot.feeds.sales.feed : null;
+  const { asks } = channelFor(env);
+  const ladder: string[] = [];
+  const oldest = asks[0];
+  if (oldest) ladder.push(`Answer ${env.team?.member(oldest.from)?.name ?? oldest.from}'s ask from ${ago(oldest.at)}: ${gist(oldest.text, 90)}`);
+  if (sales && sales.inbound.newLeads > 0) ladder.push(`Work the CRM inbox: ${spokenCount(sales.inbound.newLeads, 'new website lead')} waiting`);
+  if (sales && sales.killCriterion.conversations.behindBy > 0) {
+    const k = sales.killCriterion.conversations;
+    ladder.push(`Book conversations: ${k.behindBy} behind pace, ${k.neededPerWeek} a week needed against ${k.recentPerWeek} lately`);
+  }
+  if (!sales) ladder.push('Connect the sales link so the conversation count is live (CRM ▸ Settings ▸ Team ▸ Sales link)');
+  const soon = snapshot.deadlines.find((d) => d.project === id && d.daysLeft >= 0 && d.daysLeft <= 14);
+  if (soon) ladder.push(`The ${spokenLabel(soon.label)} is due ${relativeDays(soon.daysLeft)}`);
+  const step = nextStepOf(project);
+  if (step) ladder.push(`Next on file: ${step}`);
+  plan.done(`${ladder.length} items`);
+  scope.artifact({ kind: 'checklist', title: `Today · ${name}`, project: id, body: ladder.map((item, i) => `${i + 1}. ${item}`).join('\n') || 'Nothing pressing on file.' });
+  if (!ladder.length) {
+    scope.say(`Nothing on file is pressing, ${callsign}. Sell: book one conversation before you open an editor.`);
+    return;
+  }
+  const [top, then] = ladder;
+  scope.say(`Today, ${callsign}: ${top}.${then ? ` Then: ${then.charAt(0).toLowerCase()}${then.slice(1)}.` : ''}`);
+}
+
 export async function brief(env: RunEnv): Promise<void> {
+  const sole = soleVenture(env);
+  if (sole) return ventureBrief(env, sole);
   const { scope, callsign } = env;
   scope.phase('THINKING');
   scope.lobe('orchestrator', 1, 'Plan briefing');
@@ -91,6 +204,8 @@ function priority(project: ProjectSnapshot, snapshot: PortfolioSnapshot): number
 }
 
 export async function focus(env: RunEnv): Promise<void> {
+  const sole = soleVenture(env);
+  if (sole) return ventureFocus(env, sole);
   const { scope, callsign } = env;
   scope.phase('THINKING');
   scope.lobe('orchestrator', 1, 'Prioritise');
@@ -123,12 +238,20 @@ export async function projectStatus(env: RunEnv, projectId: string): Promise<voi
   const project = snapshot?.projects.find((p) => p.id === projectId);
   if (!snapshot || !project) return plan.fail('Project unavailable');
   plan.done();
-  if (!project.exists) {
+  if (!project.exists && !project.github) {
     scope.say(`I can't find ${name} at ${project.path}, ${callsign}. Check the path in aios.config.json.`);
     return;
   }
   const sentences: string[] = [];
-  if (project.git) {
+  if (project.github && project.git) {
+    // Read through GitHub: there is no working tree here, so nothing is "uncommitted".
+    const g = project.git;
+    const last = g.lastCommit ? `; the last commit landed ${ago(g.lastCommit.date)}: “${speakableSubject(g.lastCommit.subject)}”` : '';
+    const pulls = project.github.pulls.length ? `, with ${spokenCount(project.github.pulls.length, 'open pull request')}` : '';
+    sentences.push(`${name} is on ${g.branch} on GitHub${pulls}${last}.`);
+  } else if (project.github) {
+    sentences.push(`I can't read ${name} on GitHub right now, ${callsign}: ${project.github.detail ?? 'no answer'}.`);
+  } else if (project.git) {
     const g = project.git;
     const last = g.lastCommit ? `; the last commit landed ${ago(g.lastCommit.date)}: “${speakableSubject(g.lastCommit.subject)}”` : '';
     sentences.push(`${name} is on ${g.branch ?? 'a detached head'} with ${spokenCount(g.dirty, 'uncommitted file')}${last}.`);

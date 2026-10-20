@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { json, parseBody } from '@/server/http';
 import { getRuntime } from '@/server/runtime';
-import { guard } from '@/server/security';
+import { actorOf, guard } from '@/server/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request): Promise<Response> {
   const denied = guard(request);
   if (denied) return denied;
-  return json(await getRuntime().status());
+  return json(await getRuntime().status(actorOf(request)));
 }
 
 const ActionSchema = z.discriminatedUnion('action', [

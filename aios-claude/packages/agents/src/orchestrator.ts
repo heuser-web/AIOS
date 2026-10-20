@@ -1,20 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { localStamp } from '@aios/portfolio';
 import type { ApprovalCard, CommandRequest, DecisionRequest, RoutePreference } from './events';
-import { portfolioContext, projectName, type AgentDeps, type Resume, type RunEnv } from './context';
+import { activeVentures, personaFor, portfolioContext, projectName, soleVenture, teamContext, type AgentDeps, type Resume, type RunEnv } from './context';
 import { annotateDates } from './dates';
 import { runDiagnostic } from './demo';
 import { dossierContext, dossiersMentioned } from './dossiers';
-import { COMMAND_EXAMPLES, parseIntent, type Intent, type IntentKind } from './intents';
+import { CHECKOUT_INTENTS, COMMAND_EXAMPLES, parseIntent, spokenMembers, type Intent, type IntentKind } from './intents';
 import { buildSystemPrompt } from './jarvis-persona';
 import { RunCancelled, RunScope, type Emit } from './scope';
 import { brief, deadlines, focus, projectStatus, readSnapshot, services } from './workers/briefing';
 import { applyPatch, commitPlan, envDrift, reviewChanges } from './workers/coding';
+import { codeActivity } from './workers/code';
 import { investing, sales } from './workers/feeds';
-import { forget, learn, recall, remember, retrieve } from './workers/memory';
+import { actorTag, forget, learn, recall, recentConversation, remember, retrieve } from './workers/memory';
 import { runTests } from './workers/operations';
 import { research } from './workers/research';
 import { counsel, playbook } from './workers/counsel';
+import { teamAsks, teamPost, teamRead } from './workers/team';
 
 interface PendingDecision {
   card: ApprovalCard;
@@ -34,7 +36,10 @@ interface ActiveRun {
 }
 
 const CONTROL: ReadonlySet<IntentKind> = new Set(['approve', 'deny', 'cancel', 'kill']);
-const UNJOURNALED: ReadonlySet<IntentKind> = new Set(['help', 'cancel', 'kill', 'approve', 'deny', 'ask', 'memory_search', 'investing', 'sales', 'playbook']);
+/** Commands that would silently fall back to the active venture when they name an archived one. */
+const PARKED_CHECK: ReadonlySet<IntentKind> = new Set(['brief', 'project_status', 'deadlines', 'review_changes', 'env_drift', 'run_tests', 'commit_plan', 'apply_patch', 'code_activity', 'research', 'playbook', 'focus', 'investing']);
+const UNJOURNALED: ReadonlySet<IntentKind> = new Set(['help', 'cancel', 'kill', 'approve', 'deny', 'ask', 'memory_search', 'investing', 'sales', 'playbook', 'team_read', 'team_asks', 'code_activity']);
+
 
 function newRunId(): string {
   return `run_${Date.now().toString(36)}${randomUUID().slice(0, 6)}`;
@@ -93,7 +98,7 @@ export class Orchestrator {
     const { gateway, config, portfolio } = this.deps;
     const callsign = request.callsign ?? config.callsign;
     const route = request.route ?? 'auto';
-    const intent = parseIntent(request.text, { findProject: (text) => portfolio.findProject(text)?.id });
+    const intent = parseIntent(request.text, { findProject: (text) => portfolio.findProject(text)?.id, members: spokenMembers(config.team?.members ?? []) });
 
     if (intent.kind === 'approve' || intent.kind === 'deny' || (intent.kind === 'cancel' && !this.active && this.pendingApprovals().length > 0)) {
       const waiting = this.pendingApprovals();
@@ -124,6 +129,19 @@ export class Orchestrator {
       return this.quick(request, intent, emit, callsign, `One moment, ${callsign} — I'm mid-task. Say “cancel” if you'd like me to stop.`);
     }
 
+    // A parked venture gets a straight answer, not a LifeSwitch brief in disguise.
+    const parked = PARKED_CHECK.has(intent.kind) ? portfolio.findArchived(request.text) : undefined;
+    if (parked && !portfolio.findProject(request.text)) {
+      const focus = projectName(this.deps, soleVenture(this.deps)) || 'the active venture';
+      return this.quick(request, intent, emit, callsign, `${parked.name} is parked, ${callsign}: this AIOS runs ${focus} only until you un-archive it in aios.config.json.`);
+    }
+
+    if (this.deps.hosted && CHECKOUT_INTENTS.has(intent.kind)) {
+      const team = config.team;
+      const mac = team?.members.find((m) => m.id === team.local)?.name ?? config.owner;
+      return this.quick(request, intent, emit, callsign, `That one runs on ${mac}'s Mac, where the ${projectName(this.deps, soleVenture(this.deps)) || 'project'} checkout lives, ${callsign}. Here I can tell you what shipped on GitHub: ask “what shipped this week?”.`);
+    }
+
     const runId = newRunId();
     const controller = new AbortController();
     const forward = () => controller.abort(new RunCancelled());
@@ -145,7 +163,7 @@ export class Orchestrator {
     scope.send({ type: 'run', runId, command: request.text, intent: intent.kind, source: request.source, startedAt });
     let ok = true;
     try {
-      await this.dispatch(env, intent);
+      await this.dispatch(env, intent, request.source === 'voice' ? 'voice' : 'text');
     } catch (error) {
       ok = false;
       if (error instanceof RunCancelled || controller.signal.aborted) {
@@ -253,7 +271,7 @@ export class Orchestrator {
     return chosen;
   }
 
-  private async dispatch(env: RunEnv, intent: Intent): Promise<void> {
+  private async dispatch(env: RunEnv, intent: Intent, via: 'voice' | 'text'): Promise<void> {
     // The project in focus carries over: "status on GoMojo" then "review the changes".
     const track = (id: string) => {
       this.lastProject = id;
@@ -300,6 +318,14 @@ export class Orchestrator {
         return playbook(env, intent.project);
       case 'counsel':
         return counsel(env, intent.question, intent.project ? track(intent.project) : this.lastProject ?? undefined);
+      case 'team_post':
+        return teamPost(env, intent.text, intent.teamKind, intent.to, via);
+      case 'team_read':
+        return teamRead(env, intent.from);
+      case 'team_asks':
+        return teamAsks(env, intent.of);
+      case 'code_activity':
+        return codeActivity(env, intent.project ? track(intent.project) : this.lastProject ?? undefined);
       case 'ask':
         return ask(env, intent.question, this.lastProject ?? undefined);
       case 'approve':
@@ -317,9 +343,13 @@ export class Orchestrator {
     // A forget turn repeats what was forgotten, so it is not kept even as conversation.
     if (!reply || kind === 'forget') return;
     const now = Date.now();
-    memory.upsert({ id: `wrk_${runId}_${now.toString(36)}`, tier: 'working', text: `Owner: ${command}\nJ.A.R.V.I.S.: ${reply}`.slice(0, 2000), tags: ['conversation', kind], createdAt: now });
-    const working = memory.list({ tier: 'working' });
-    for (const stale of working.slice(24)) memory.remove(stale.id);
+    // Each founder's conversation is their own: tagged, and trimmed per speaker.
+    const actor = this.deps.actor;
+    const speaker = actor?.name ?? 'Owner';
+    const tags = ['conversation', kind, ...(actor ? [actorTag(actor.id)] : [])];
+    memory.upsert({ id: `wrk_${runId}_${now.toString(36)}`, tier: 'working', text: `${speaker}: ${command}\nJ.A.R.V.I.S.: ${reply}`.slice(0, 2000), tags, createdAt: now });
+    const mine = memory.list({ tier: 'working' }).filter((r) => (actor ? r.tags.includes(actorTag(actor.id)) : !r.tags.some((t) => t.startsWith('actor:'))));
+    for (const stale of mine.slice(24)) memory.remove(stale.id);
     if (kind !== 'decision' && UNJOURNALED.has(kind)) return;
     const target = project ?? this.lastProject ?? undefined;
     const stamp = localStamp(new Date(now));
@@ -327,7 +357,7 @@ export class Orchestrator {
       id: `epi_${runId}_${now.toString(36)}`,
       tier: 'episodic',
       title: `${kind.replace(/_/g, ' ')}${target ? ` · ${projectName(this.deps, target)}` : ''}`,
-      text: `${stamp} — ${command}: ${reply}`.slice(0, 2000),
+      text: `${stamp} — ${actor ? `${actor.name}: ` : ''}${command}: ${reply}`.slice(0, 2000),
       tags: [kind],
       createdAt: now,
       ...(target ? { project: target } : {}),
@@ -339,24 +369,33 @@ export class Orchestrator {
 async function help(env: RunEnv): Promise<void> {
   const { scope, callsign } = env;
   scope.lobe('orchestrator', 0.8, 'Capabilities');
-  scope.artifact({ kind: 'checklist', title: 'What you can say', body: COMMAND_EXAMPLES.map((c) => `“${c.say}” — ${c.hint}`).join('\n') });
-  scope.say(`I can brief you, report on the investor account and LifeSwitch sales, run the neural diagnostic, review or plan commits for any project, audit env templates, research your documents, and run tests once you authorize them, ${callsign}. Everything I understand is in the command palette — Command-K.`);
+  const examples = env.hosted ? COMMAND_EXAMPLES.filter((c) => !CHECKOUT_INTENTS.has(c.kind)) : COMMAND_EXAMPLES;
+  scope.artifact({ kind: 'checklist', title: 'What you can say', body: examples.map((c) => `“${c.say}” — ${c.hint}`).join('\n') });
+  const team = env.config.team;
+  const mate = team?.members.find((m) => m.id !== env.actor?.id)?.name;
+  const code = env.hosted ? 'tell you what shipped on GitHub' : 'review, plan commits and run tests once you authorize them';
+  scope.say(team
+    ? `I brief you on ${projectName(env, team.venture)}: sales against the kill criterion, leads and dates; I carry messages and asks${mate ? ` to ${mate}` : ''}, remember what either of you tells me, research your documents, and ${code}, ${callsign}. Everything is in the command palette: Command-K.`
+    : `I can brief you, report on sales, run the neural diagnostic, review or plan commits for any project, audit env templates, research your documents, and run tests once you authorize them, ${callsign}. Everything I understand is in the command palette — Command-K.`);
 }
 
 async function ask(env: RunEnv, question: string, lastProject?: string): Promise<void> {
-  const { scope, callsign, router, memory, config, portfolio } = env;
+  const { scope, callsign, router, portfolio } = env;
   scope.phase('THINKING');
   scope.lobe('orchestrator', 1, 'Open question');
   const plan = scope.step('orchestrator', 'Plan: open question', { detail: 'Dossiers → recall → portfolio context → routed model' });
   const hits = await retrieve(env, question, { limit: 6, parentId: plan.id });
   const snapshot = await readSnapshot(env, plan.id);
-  // The ventures the question names get their full dossier; the one in conversation gets it too.
-  const focus = dossiersMentioned(question, (t) => portfolio.findProject(t)?.id);
-  if (!focus.length && lastProject) focus.push(lastProject);
+  // The ventures the question names get their full dossier; the one in conversation (or the team's one venture) gets it too.
+  const active = activeVentures(env);
+  const focus = dossiersMentioned(question, (t) => portfolio.findProject(t)?.id, active);
+  const sole = soleVenture(env);
+  if (!focus.length && (lastProject ?? sole)) focus.push((lastProject ?? sole) as string);
   plan.done(focus.length ? `Dossier: ${focus.join(', ')}` : 'Compact dossiers');
-  const conversation = memory.list({ tier: 'working', limit: 6 }).reverse().map((r) => r.text).join('\n');
+  const conversation = recentConversation(env, 6);
   const context = annotateDates([
-    `Ventures (dossiers written 2026-10-19):\n${dossierContext({ focus, budgetChars: focus.length ? 8_500 : 4_500 })}`,
+    teamContext(env),
+    `Ventures (dossiers written 2026-10-19):\n${dossierContext({ focus, budgetChars: focus.length ? 8_500 : 4_500, active })}`,
     snapshot ? `Live portfolio:\n${portfolioContext(snapshot)}` : '',
     hits.length ? `Memories:\n${hits.map((h) => `- (${h.record.tier}${h.record.project ? `, ${h.record.project}` : ''}) ${h.record.text.slice(0, 400)}`).join('\n')}` : '',
     conversation ? `Recent conversation:\n${conversation}` : '',
@@ -366,7 +405,7 @@ async function ask(env: RunEnv, question: string, lastProject?: string): Promise
   const completion = await router.complete(
     task,
     [
-      { role: 'system', content: buildSystemPrompt({ callsign, owner: config.owner }) },
+      { role: 'system', content: buildSystemPrompt(personaFor(env)) },
       { role: 'user', content: `CONTEXT:\n${context}\n\nOWNER: ${question}` },
     ],
     { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t), maxTokens: task === 'reason' ? 440 : 240 },

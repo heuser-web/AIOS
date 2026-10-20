@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { LOBES, type ApprovalCard, type Artifact, type Lobe, type MemoryHitData, type ModelRoute, type RoutePreference, type Step, type SystemState } from '@aios/agents/events';
 import type { SystemStatus } from '@aios/agents/status';
+import { unreadFor, type TeamMessage, type TeamState } from '@aios/agents/team';
 import type { MemoryTier } from '@aios/memory/types';
 import type { PortfolioSnapshot } from '@aios/portfolio/schemas';
 import { shouldBoot, type BootState } from './boot';
@@ -9,7 +10,7 @@ export type VoiceState = 'IDLE' | 'LISTENING' | 'THINKING' | 'SPEAKING';
 export type RuntimeState = 'IDLE' | 'THINKING' | 'EXECUTING';
 /** What is actually driving the audio uniforms — shown on the waveform so it never lies. */
 export type AudioSource = 'none' | 'mic' | 'voice' | 'envelope' | 'realtime' | 'chime' | 'ignition';
-export type LeftTab = 'trace' | 'apps' | 'routines' | 'memory' | 'skills';
+export type LeftTab = 'team' | 'trace' | 'apps' | 'routines' | 'memory' | 'skills';
 export type TtsEngine = 'auto' | 'mac' | 'browser' | 'elevenlabs';
 /** Speech recognition: local Whisper on this Mac, or the browser's recognizer (Apple in Safari, Google in Chrome). */
 export type SttChoice = 'auto' | 'local' | 'browser';
@@ -133,6 +134,10 @@ export interface JarvisState {
   audioUnlocked: boolean;
   mode: 'hud' | 'workbench';
   leftTab: LeftTab;
+  /** The founders' board (null on a single-owner AIOS). */
+  team: TeamState | null;
+  /** Served by the hosted HQ: no checkout, sign-in, browser speech. */
+  hosted: boolean;
   paletteOpen: boolean;
   settingsOpen: boolean;
   shortcutsOpen: boolean;
@@ -185,7 +190,9 @@ export const useJarvisStore = create<JarvisState>(() => ({
   audioSource: 'none',
   audioUnlocked: false,
   mode: 'hud',
-  leftTab: 'apps',
+  leftTab: 'team',
+  team: null,
+  hosted: false,
   paletteOpen: false,
   settingsOpen: false,
   shortcutsOpen: false,
@@ -305,6 +312,23 @@ export function setFocusedProject(id: string | null): void {
   } catch {
     // ignore
   }
+}
+
+/** Messages my co-founder left that I have not opened yet. */
+export function unreadTeam(state: Pick<JarvisState, 'team'>): TeamMessage[] {
+  const team = state.team;
+  return team?.me ? unreadFor(team.messages, team.me, team.lastRead) : [];
+}
+
+/** Adds or replaces one message on the board (posted, done or reopened). */
+export function upsertTeamMessage(message: TeamMessage): void {
+  setJarvis((s) => {
+    if (!s.team) return {};
+    const messages = s.team.messages.some((m) => m.id === message.id)
+      ? s.team.messages.map((m) => (m.id === message.id ? message : m))
+      : [...s.team.messages, message].sort((a, b) => a.at - b.at).slice(-300);
+    return { team: { ...s.team, messages } };
+  });
 }
 
 export function pushToast(toast: Omit<Toast, 'id' | 'at'> & { id?: string }): void {

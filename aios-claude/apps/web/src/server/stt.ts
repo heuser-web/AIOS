@@ -8,6 +8,12 @@ import { findRepoRoot } from '@aios/portfolio';
  */
 
 export const STT_MODEL = process.env.AIOS_WHISPER_MODEL ?? 'onnx-community/whisper-base.en';
+/**
+ * Off on the hosted HQ by default: a small server has neither the memory nor the reason to run
+ * Whisper, and the HUD falls back to the browser's recognizer (or typing). AIOS_WHISPER=on forces it.
+ */
+const DISABLED = process.env.AIOS_WHISPER === 'off' || (process.env.AIOS_HOSTED === '1' && process.env.AIOS_WHISPER !== 'on');
+const DISABLED_REASON = 'Speech is recognized by your browser here; local Whisper runs on the Mac build.';
 
 type Asr = (audio: Float32Array) => Promise<{ text?: string } | Array<{ text?: string }>>;
 
@@ -22,11 +28,13 @@ const holder = globalThis as typeof globalThis & { __aiosStt?: { asr: Promise<As
 const stt = (holder.__aiosStt ??= { asr: null, status: { state: 'idle', model: STT_MODEL }, queue: Promise.resolve() });
 
 export function sttStatus(): SttStatus {
+  if (DISABLED) return { state: 'error', model: STT_MODEL, error: DISABLED_REASON };
   return { ...stt.status };
 }
 
 /** Starts loading the model (once). Safe to call on every page load. */
 export function warmStt(): Promise<Asr> {
+  if (DISABLED) return Promise.reject(new Error(DISABLED_REASON));
   if (stt.asr) return stt.asr;
   const started = Date.now();
   stt.status = { state: 'loading', model: STT_MODEL };

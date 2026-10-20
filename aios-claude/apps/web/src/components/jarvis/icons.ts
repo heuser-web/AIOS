@@ -27,6 +27,8 @@ export {
   Loader2,
   Lock,
   LockOpen,
+  LogOut,
+  MessagesSquare,
   Mic,
   MicOff,
   Orbit,

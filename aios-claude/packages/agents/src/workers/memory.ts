@@ -27,6 +27,21 @@ export async function retrieve(
   return hits;
 }
 
+/** The working-memory tag that keeps each founder's conversation their own. */
+export const actorTag = (id: string) => `actor:${id}`;
+
+/** The last `limit` turns of this speaker's conversation, oldest first. */
+export function recentConversation(env: Pick<RunEnv, 'memory' | 'actor'>, limit: number): string {
+  const tag = env.actor ? actorTag(env.actor.id) : null;
+  return env.memory
+    .list({ tier: 'working' })
+    .filter((r) => (tag ? r.tags.includes(tag) : !r.tags.some((t) => t.startsWith('actor:'))))
+    .slice(0, limit)
+    .reverse()
+    .map((r) => r.text)
+    .join('\n');
+}
+
 export async function recall(env: RunEnv, query: string): Promise<void> {
   const { scope, callsign } = env;
   scope.phase('THINKING');
@@ -46,15 +61,39 @@ export async function remember(env: RunEnv, note: string, project?: string): Pro
   const { scope, callsign } = env;
   scope.route('orchestrator', 'memory');
   scope.lobe('memory', 1, 'Write semantic memory');
+  // On a shared HQ a note is everyone's: it says who taught it.
+  const by = env.actor;
+  // A Mac linked to the HQ files the note there, where both founders' J.A.R.V.I.S. read it.
+  let linkFailed = false;
+  if (env.link && by) {
+    scope.route('memory', 'operations');
+    const step = scope.step('memory', 'File the note on the HQ', { detail: env.link.url });
+    try {
+      await env.link.note(note, project);
+      step.done();
+      const mates = env.config.team?.members.filter((m) => m.id !== by.id).map((m) => m.name).join(' and ');
+      scope.say(`Noted, ${callsign}.${mates ? ` ${mates}'s J.A.R.V.I.S. knows it too.` : ''}`);
+      return;
+    } catch (error) {
+      step.fail(error instanceof Error ? error.message : 'the HQ did not answer');
+      linkFailed = true;
+    }
+  }
   const { result } = await scope.tool('memory', 'Write semantic memory', {
     tool: 'memory.write',
-    args: { text: note, tier: 'semantic', ...(project ? { project } : {}), tags: ['remembered'] },
+    args: { text: note, tier: 'semantic', ...(project ? { project } : {}), tags: ['remembered', ...(by ? [actorTag(by.id)] : [])], ...(by && env.config.team ? { title: `Note from ${by.name}` } : {}) },
   });
   if (result.status !== 'ok') {
     scope.say(`I couldn't file that, ${callsign}.`);
     return;
   }
-  scope.say(`Noted, ${callsign}${project ? ` — filed under ${projectName(env, project)}` : ''}.`);
+  // Only a note on the hosted HQ's own memory is shared; say so only when it is true.
+  const shared = by && env.hosted && env.config.team ? ` ${env.config.team.members.filter((m) => m.id !== by.id).map((m) => m.name).join(' and ')}'s J.A.R.V.I.S. knows it too.` : '';
+  if (linkFailed) {
+    scope.say(`Noted on this Mac only, ${callsign}: the HQ didn't answer, so it isn't shared yet.`);
+    return;
+  }
+  scope.say(`Noted, ${callsign}${project && !env.config.team ? ` — filed under ${projectName(env, project)}` : ''}.${shared}`);
 }
 
 export async function forget(env: RunEnv, query: string): Promise<void> {

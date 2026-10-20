@@ -1,7 +1,7 @@
 import { CommandRequestSchema } from '@aios/agents';
 import { ndjson, parseBody } from '@/server/http';
-import { getRuntime } from '@/server/runtime';
-import { guard } from '@/server/security';
+import { readyRuntime } from '@/server/runtime';
+import { actorOf, guard } from '@/server/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,6 +12,6 @@ export async function POST(request: Request): Promise<Response> {
   if (denied) return denied;
   const body = await parseBody(request, CommandRequestSchema);
   if (!body.ok) return body.response;
-  const aios = getRuntime();
-  return ndjson(request, (emit, signal) => aios.orchestrator.run(body.data, emit, signal));
+  const aios = await readyRuntime();
+  return ndjson(request, (emit, signal) => aios.orchestratorFor(actorOf(request)).run(body.data, emit, signal));
 }

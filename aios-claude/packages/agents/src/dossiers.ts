@@ -41,11 +41,11 @@ export const DOSSIERS: readonly Dossier[] = [
       'A consumer personal-data vault across eight life domains (Personal, Health, Employment, Finance, Insurance, Vehicle, Property, Education) with the LifeSwitch ID master QR (the shared data lives in the link, never on a server), Legacy estate allocation with fingerprinted beneficiary receipts, Requests (consent-gated data exchange), will and trust builders, and the Switch: a quorum + timer + veto release to a named fiduciary. Decision of 2026-09-15 by both founders: the will ships first, defined as the switch; the wallet (ID card, Requests, passes) is the vault\'s in-life mode and ships as features, not the headline. LifeSwitch never holds money.',
     model:
       'Consumer subscription at $11.00 per month or $108.00 per year with a 7-day trial (the Stripe prices must match lib/marketing/plans.ts or checkout refuses to start). Enterprise: the /pro professional console sold to estate-planning law firms first and wealth advisors (RIAs) second, through a 10-client attorney pilot (free or paid still undecided) and then a paid SKU with a collection path, needed by about mid-November.',
-    customers: 'Estate-planning law firms, Nevada first, then the West Coast (CA/AZ/UT/OR/WA), then US-wide; RIAs as their own segment; consumers through the marketing site. Founders: Roman Heuser and Jansen Whistler.',
+    customers: 'Estate-planning law firms, Nevada first, then the West Coast (CA/AZ/UT/OR/WA), then US-wide; RIAs as their own segment; consumers through the marketing site. A researched seed list of 114 firms (public business information only) sits in the CRM research folder. Founders: Roman Heuser and Jansen Whistler, who share the CRM (one personal and one shared goal each, at most three tasks a day, overrides need both founders) and this HQ.',
     stack:
       'Next.js 15 App Router, React 19, Tailwind v4 with the Heritage palette (forest #236149, brass #C9A961, paper #FBF9F5; Fraunces, Inter, JetBrains Mono; tokens only, never a raw hex), the API as Next route handlers over MongoDB Atlas (76-entity allowlist, GridFS attachments), AES-256-GCM envelope encryption plus browser-side zero-knowledge sealing of *Ciphertext fields, Render hosting on onrender.com until a domain exists (lifeswitch.co belongs to someone else), a local FLUX.1 Kontext signature sidecar, Ollama Smart Sort. Unit suite: 193 node:test tests; Playwright for E2E.',
     state:
-      'As of 2026-10-19: CRM milestone v2.0 Sales Core, Phases 18–27, built and verified on 2026-10-09 (193/193 unit tests, typecheck and lint clean) but NOTHING IS COMMITTED: the whole CRM sits uncommitted in the working tree. The v1.0 vault roadmap still has phases 16–17 open from the UX seamlessness audit (headline findings: no record could be edited and nothing could be searched). Next on file: the founders import the real lead list, grant production CRM membership, and set CRM_AI_PROVIDER=anthropic plus ANTHROPIC_API_KEY on Render.',
+      'As of 2026-10-19: CRM milestone v2.0 Sales Core, Phases 18–27, built and verified on 2026-10-09 (193/193 unit tests) and merged to main through pull request #3 the same day, so production has the CRM. Work continues on the CRM branch of github.com/heuser-web/LifeSwitch: the private sales link (the feed this HQ reads) landed there on 2026-10-19 and is two commits ahead of main, so production serves no sales link until CRM is merged again. The v1.0 vault roadmap still has phases 16–17 open from the UX seamlessness audit (no record could be edited and nothing could be searched). Next on file: the founders import the real lead list, grant production CRM membership, and set CRM_AI_PROVIDER=anthropic plus ANTHROPIC_API_KEY on Render.',
     northStar:
       'The kill criterion by 2026-12-14: 20 professional conversations (a live two-way exchange with the scripted questions, counted once per person; the proposed split is 10 attorneys/executors and 10 advisors, not yet accepted by both founders), one 10-client attorney pilot, and a first paying firm. The rule: no paying customer after 20 conversations plus one pilot means revisit in 90 days.',
     keyDates: [
@@ -80,16 +80,18 @@ export const DOSSIERS: readonly Dossier[] = [
       'Self-serve account deletion does not exist although the policy promises deletion within 30 days',
       'After a trial ends access is not restricted (an undecided product call), and refunds are manual',
       'The Switch does not notify anyone yet; no server-side release or executor email',
-      'Large uncommitted work on the Feat/frontend branch and the entire CRM: one bad reset erases the sales system',
+      'Production deploys from main; the CRM branch is ahead of it, so a feature the founders rely on (the sales link) is not live until a merge and a deploy',
+      'Two founders, one CRM: a lead touched by both without a logged next step falls through the cracks; hand-offs belong in the CRM log and the founders\' channel',
     ],
     stance: [
       'Push selling over building until 2026-10-24 and again after 2026-12-01; every feature request gets measured against the three counters',
-      'Insist the CRM gets committed before anything else is built on top of it',
+      'Insist the CRM is used for real selling in production: both founders with production membership, the real lead list imported, the sales link merged and live',
+      'Hold both founders to the CRM focus lock: one goal each, three tasks a day; a new idea goes to the channel as a note, not into today',
       'Make the pilot pricing and the 10/10 split decisions happen before outreach, not during it',
       'Refuse to let will or trust templates reach a real customer without attorney review',
       'When the owner asks for new vault features, ask which of the 20 conversations it wins',
     ],
-    sources: ['.planning/PROJECT.md', '.planning/STATE.md', '.planning/workstreams/crm/STATE.md', '.planning/workstreams/crm/ROADMAP.md', 'docs/launch/launch-checklist.md', 'CLAUDE.md', 'frontend/README.md'],
+    sources: ['.planning/PROJECT.md', '.planning/STATE.md', '.planning/workstreams/crm/STATE.md', '.planning/workstreams/crm/ROADMAP.md', '.planning/workstreams/crm/research/LEADS.md', 'docs/launch/launch-checklist.md', 'CLAUDE.md', 'frontend/README.md', 'git log of heuser-web/LifeSwitch (main, CRM)'],
   },
   {
     id: 'gomojo',
@@ -327,11 +329,13 @@ function compactText(d: Dossier): string {
  * line for every other, trimmed to a character budget so a 16K local window keeps room
  * for memories and the question. Focus ids that have no dossier are ignored.
  */
-export function dossierContext(options: { focus?: readonly (string | undefined)[]; budgetChars?: number } = {}): string {
+export function dossierContext(options: { focus?: readonly (string | undefined)[]; budgetChars?: number; active?: readonly string[] } = {}): string {
   const budget = options.budgetChars ?? 9_000;
   const focus = new Set((options.focus ?? []).filter((id): id is string => Boolean(id)));
-  const full = DOSSIERS.filter((d) => focus.has(d.id));
-  const rest = DOSSIERS.filter((d) => !focus.has(d.id));
+  // Archived ventures never reach a prompt: on a shared HQ they are none of the other founder's business.
+  const pool = options.active ? DOSSIERS.filter((d) => options.active?.includes(d.id)) : DOSSIERS;
+  const full = pool.filter((d) => focus.has(d.id));
+  const rest = pool.filter((d) => !focus.has(d.id));
   const parts: string[] = [];
   let used = 0;
   for (const d of full) {
@@ -340,6 +344,7 @@ export function dossierContext(options: { focus?: readonly (string | undefined)[
     parts.push(text);
     used += text.length;
   }
+  if (!rest.length) return parts.join('\n\n');
   const compact = rest.map(compactText);
   const compactBlock = `Other ventures:\n${compact.join('\n')}`;
   if (used + compactBlock.length <= budget) parts.push(compactBlock);
@@ -348,11 +353,11 @@ export function dossierContext(options: { focus?: readonly (string | undefined)[
 }
 
 /** Every venture the text names, resolved through the portfolio's alias matcher. */
-export function dossiersMentioned(text: string, findProject: (text: string) => string | undefined): string[] {
+export function dossiersMentioned(text: string, findProject: (text: string) => string | undefined, active?: readonly string[]): string[] {
   const found = new Set<string>();
   const direct = findProject(text);
   if (direct) found.add(direct);
   const lower = text.toLowerCase();
   for (const d of DOSSIERS) if (lower.includes(d.name.toLowerCase()) || lower.includes(d.id)) found.add(d.id);
-  return [...found].filter((id) => DOSSIER_IDS.includes(id));
+  return [...found].filter((id) => DOSSIER_IDS.includes(id) && (!active || active.includes(id)));
 }

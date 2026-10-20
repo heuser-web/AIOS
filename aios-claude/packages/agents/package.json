@@ -11,7 +11,8 @@
     "./status": "./src/status.ts",
     "./speech": "./src/speech-corrections.ts",
     "./dossiers": "./src/dossiers.ts",
-    "./playbook": "./src/playbook.ts"
+    "./playbook": "./src/playbook.ts",
+    "./team": "./src/team.ts"
   },
   "dependencies": {
     "@aios/memory": "*",
