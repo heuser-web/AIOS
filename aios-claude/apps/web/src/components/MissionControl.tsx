@@ -13,6 +13,7 @@ import { RightWing } from './jarvis/RightWing';
 import { SettingsPanel } from './jarvis/SettingsPanel';
 import { TopBar } from './jarvis/TopBar';
 import { ControllerProvider, useRenderCount } from './jarvis/ui';
+import { FounderWorkspace } from './jarvis/FounderWorkspace';
 import { Workbench } from './jarvis/Workbench';
 
 // The WebGL brain loads on the client only; the HUD is usable while it initialises.
@@ -126,7 +127,7 @@ function useHotkeys(controller: JarvisController | null): void {
   }, [controller]);
 }
 
-export default function MissionControl({ token, callsign, owner, hosted }: { token: string; callsign: string; owner: string; hosted: boolean }) {
+export default function MissionControl({ token, callsign, owner, hosted, memberId, crmUrl }: { token: string; callsign: string; owner: string; hosted: boolean; memberId?: string; crmUrl?: string }) {
   useRenderCount('MissionControl');
   const [controller, setController] = useState<JarvisController | null>(null);
   const mode = useJarvisStore((s) => s.mode);
@@ -135,8 +136,8 @@ export default function MissionControl({ token, callsign, owner, hosted }: { tok
   const hasTeam = useJarvisStore((s) => s.team !== null);
 
   useEffect(() => {
-    loadSettings(callsign);
-    setJarvis({ hosted });
+    loadSettings(callsign, hosted ? memberId : undefined);
+    setJarvis({ hosted, ...(hosted ? { boot: { phase: 'done', at: 0 } as const } : {}) });
     const instance = new JarvisController(token, hosted);
     setController(instance);
     void instance.start();
@@ -145,9 +146,16 @@ export default function MissionControl({ token, callsign, owner, hosted }: { tok
     return () => {
       instance.dispose();
     };
-  }, [token, callsign, hosted]);
+  }, [token, callsign, hosted, memberId]);
 
   useHotkeys(controller);
+
+  if (hosted) return (
+    <ControllerProvider value={controller}>
+      <FounderWorkspace owner={owner} {...(crmUrl ? { crmUrl } : {})} />
+      <Toasts />
+    </ControllerProvider>
+  );
 
   return (
     <ControllerProvider value={controller}>

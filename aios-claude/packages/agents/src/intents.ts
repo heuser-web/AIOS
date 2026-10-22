@@ -35,7 +35,7 @@ export const IntentSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('playbook'), project }),
   z.object({ kind: z.literal('counsel'), question: z.string().min(1), project }),
   // The founders' channel and the code as GitHub sees it.
-  z.object({ kind: z.literal('team_post'), text: z.string().min(1), teamKind: z.enum(['note', 'ask', 'decision']), to: z.string().optional() }),
+  z.object({ kind: z.literal('team_post'), text: z.string().min(1), teamKind: z.enum(['note', 'idea', 'ask', 'decision']), to: z.string().optional() }),
   z.object({ kind: z.literal('team_read'), from: z.string().optional() }),
   z.object({ kind: z.literal('team_asks'), of: z.string().optional() }),
   z.object({ kind: z.literal('code_activity'), project }),
@@ -244,13 +244,15 @@ export function parseIntent(raw: string, context: IntentContext = {}): Intent {
 /** "tell Jansen…", "ask Roman to…", "log a decision…", "any messages?", "what does Jansen need?". */
 function parseTeam(text: string, original: string, members: readonly SpokenMember[], asked: boolean): Intent | null {
   if (!members.length) return null;
-  const post = (remainderLength: number, kind: 'note' | 'ask' | 'decision', to?: string): Intent | null => {
+  const post = (remainderLength: number, kind: 'note' | 'idea' | 'ask' | 'decision', to?: string): Intent | null => {
     const body = messageBody(original, remainderLength);
     if (!body.text) return null;
     const teamKind = kind === 'note' && body.imperative ? 'ask' : kind;
     return { kind: 'team_post', text: body.text, teamKind, ...(to ? { to } : {}) };
   };
 
+  const idea = /^(?:(?:share|post|save|log) (?:an? )?idea(?: with the team)?|idea)\s*[:,-]?\s+(.+)$/.exec(text);
+  if (idea?.[1] && !asked) return post(idea[1].length, 'idea');
   const decision = DECISION.exec(text);
   if (decision) {
     const clause = decision[1] ?? decision[2] ?? '';

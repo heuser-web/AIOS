@@ -1,7 +1,9 @@
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Render's health check: answers without touching state, models or GitHub, and says nothing about them. */
+/** Readiness only; never exposes connection details or credentials. */
 export function GET(): Response {
-  return new Response('ok', { headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
+  const ready = storageReady();
+  return new Response(ready ? 'ok' : 'unavailable', { status: ready ? 200 : 503, headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
 }
+import { storageReady } from '@/server/state-sync';

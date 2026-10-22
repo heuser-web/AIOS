@@ -21,6 +21,7 @@ export interface Session {
   member: string;
   iat: number;
   exp: number;
+  version: string;
 }
 
 function secret(): string {
@@ -57,7 +58,9 @@ export function verifyAccess(memberId: string, code: string): boolean {
 
 function cookieValue(member: string, now = Date.now()): string {
   const iat = Math.floor(now / 1000);
-  const body = b64(JSON.stringify({ m: member, iat, exp: iat + MAX_AGE_S }));
+  const code = accessCode(member);
+  if (!code) throw new Error('No access code is configured for this account.');
+  const body = b64(JSON.stringify({ m: member, iat, exp: iat + MAX_AGE_S, v: sign(`credential|${member}|${code}`) }));
   return `${body}.${sign(body)}`;
 }
 
@@ -85,7 +88,8 @@ function cookieFrom(header: string | null): string | null {
 /** The signed-in founder, or null (bad signature, expired, or their access code was removed). */
 export function readSessionCookie(value: string | null, now = Date.now()): Session | null {
   if (!value) return null;
-  const [body, mac] = value.split('.');
+  const [body, mac, extra] = value.split('.');
+  if (extra !== undefined) return null;
   if (!body || !mac) return null;
   let expected: string;
   try {
@@ -95,11 +99,12 @@ export function readSessionCookie(value: string | null, now = Date.now()): Sessi
   }
   if (!same(mac, expected)) return null;
   try {
-    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { m?: unknown; iat?: unknown; exp?: unknown };
-    if (typeof data.m !== 'string' || typeof data.iat !== 'number' || typeof data.exp !== 'number') return null;
-    if (data.exp * 1000 < now) return null;
-    if (accessCode(data.m) === null) return null;
-    return { member: data.m, iat: data.iat, exp: data.exp };
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { m?: unknown; iat?: unknown; exp?: unknown; v?: unknown };
+    if (typeof data.m !== 'string' || typeof data.iat !== 'number' || typeof data.exp !== 'number' || typeof data.v !== 'string') return null;
+    if (!Number.isInteger(data.iat) || !Number.isInteger(data.exp) || data.iat * 1000 > now + 60_000 || data.exp <= data.iat || data.exp * 1000 <= now) return null;
+    const code = accessCode(data.m);
+    if (code === null || !same(data.v, sign(`credential|${data.m}|${code}`))) return null;
+    return { member: data.m, iat: data.iat, exp: data.exp, version: data.v };
   } catch {
     return null;
   }
@@ -111,7 +116,7 @@ export function readSession(request: Request): Session | null {
 
 /** Per-session API token: embedded in the page, sent back on every call (defeats CSRF). */
 export function apiToken(session: Session): string {
-  return sign(`api|${session.member}|${session.iat}`);
+  return sign(`api|${session.member}|${session.iat}|${session.version}`);
 }
 
 export function tokenMatches(session: Session, provided: string | null): boolean {

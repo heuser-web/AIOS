@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
  */
 
 process.env.AIOS_HOSTED = '1';
+process.env.AIOS_PERSISTENT_DISK = '1';
 process.env.AIOS_SESSION_SECRET = 'x'.repeat(48);
 process.env.AIOS_ACCESS_ROMAN = 'roman-correct-horse';
 process.env.AIOS_ACCESS_JANSEN = 'jansen-battery-staple';
@@ -84,6 +85,19 @@ describe('session cookie', () => {
     expect(auth.readSessionCookie(value)).toBeNull();
     process.env.AIOS_SESSION_SECRET = 'x'.repeat(48);
     expect(auth.readSessionCookie(value)?.member).toBe('roman');
+  });
+
+  it('revokes existing sessions when a founder changes their access code', () => {
+    const value = valueOf(auth.sessionCookie('jansen', true));
+    const previous = process.env.AIOS_ACCESS_JANSEN;
+    try {
+      process.env.AIOS_ACCESS_JANSEN = 'new-jansen-private-code';
+      expect(auth.readSessionCookie(value)).toBeNull();
+      expect(auth.readSessionCookie(valueOf(auth.sessionCookie('jansen', true)))?.member).toBe('jansen');
+      expect(auth.readSessionCookie(`${value}.trailing`)).toBeNull();
+    } finally {
+      process.env.AIOS_ACCESS_JANSEN = previous;
+    }
   });
 });
 

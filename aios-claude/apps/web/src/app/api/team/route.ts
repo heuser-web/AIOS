@@ -16,7 +16,7 @@ function state(member: string | null): TeamState | null {
     venture: team.venture,
     me: member,
     members: team.members.map((m) => ({ id: m.id, name: m.name, ...(m.fullName ? { fullName: m.fullName } : {}), role: m.role, callsign: m.callsign })),
-    messages: aios.team.list(300),
+    messages: aios.team.list(),
     lastRead: member ? aios.team.lastRead(member) : 0,
     online: aios.team.online(),
   };
@@ -41,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
   // Through the gateway, so a post from the board is audited exactly like one said to J.A.R.V.I.S.
   const result = await aios.gateway.request({
     tool: 'team.post',
-    args: { from: member, kind: body.data.kind, text: body.data.text, ...(body.data.to ? { to: body.data.to } : {}), via: 'board' },
+    args: { from: member, kind: body.data.kind, text: body.data.text, ...(body.data.to ? { to: body.data.to } : {}), ...(body.data.replyTo ? { replyTo: body.data.replyTo } : {}), via: 'board' },
     runId: `board_${Date.now().toString(36)}`,
   });
   if (result.status !== 'ok') return json({ error: result.status === 'error' ? result.error : result.status === 'denied' ? result.reason : 'Not posted.' }, 400);

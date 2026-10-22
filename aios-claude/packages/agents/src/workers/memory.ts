@@ -1,4 +1,4 @@
-import type { MemoryHit, MemoryRecord, MemoryTier } from '@aios/memory';
+import { memoryOwnedBy, memoryVisibleTo, type MemoryHit, type MemoryRecord, type MemoryTier } from '@aios/memory';
 import { localDate } from '@aios/portfolio';
 import { z } from 'zod';
 import { projectName, type RunEnv } from '../context';
@@ -15,12 +15,12 @@ export async function retrieve(
   const { result } = await scope.tool<MemoryHit[]>(
     'memory',
     `Hybrid retrieval · “${query.slice(0, 60)}”`,
-    { tool: 'memory.search', args: { query, limit: options.limit ?? 6, ...(options.tiers ? { tiers: options.tiers } : {}), ...(options.project ? { project: options.project } : {}) } },
+    { tool: 'memory.search', args: { query, actor: env.actor?.id, limit: options.limit ?? 6, ...(options.tiers ? { tiers: options.tiers } : {}), ...(options.project ? { project: options.project } : {}) } },
     { parentId: options.parentId ?? null },
   );
   if (result.status !== 'ok') return [];
   // Earlier "what do you remember…" turns would only echo the question back.
-  const hits = result.result.filter((hit) => !(hit.record.tier === 'working' && hit.record.tags.includes('memory_search')));
+  const hits = result.result.filter((hit) => memoryVisibleTo(hit.record, env.actor?.id) && !(hit.record.tier === 'working' && hit.record.tags.includes('memory_search')));
   scope.memory(query, hits, `BM25 + ${memory.embedderId} · RRF k=60`);
   // Retrieved context flows back to the planner: the HUD draws this as beams out of the core.
   if (hits.length) scope.route('memory', 'orchestrator');
@@ -100,13 +100,13 @@ export async function forget(env: RunEnv, query: string): Promise<void> {
   const { scope, callsign, memory, persistMemory } = env;
   scope.phase('THINKING');
   const hits = await retrieve(env, query, { tiers: ['semantic'], limit: 6 });
-  const target = hits.find((hit) => hit.record.tags.includes('user-note'));
+  const target = hits.find((hit) => hit.record.tags.includes('user-note') && memoryOwnedBy(hit.record, env.actor?.id));
   if (!target) {
     scope.say(`I have no note of yours matching that, ${callsign}. Curated facts come from your documents; change the document instead.`);
     return;
   }
   scope.lobe('memory', 1, 'Forget a note');
-  const { result } = await scope.tool<MemoryRecord>('memory', 'Forget a note', { tool: 'memory.forget', args: { id: target.record.id } });
+  const { result } = await scope.tool<MemoryRecord>('memory', 'Forget a note', { tool: 'memory.forget', args: { id: target.record.id, actor: env.actor?.id } });
   if (result.status !== 'ok') {
     scope.say(`I couldn't remove that note, ${callsign}.`);
     return;
@@ -115,7 +115,7 @@ export async function forget(env: RunEnv, query: string): Promise<void> {
   const phrases = [target.record.source?.path === 'conversation' ? target.record.source.quote : undefined, stripSaid(target.record.text)]
     .flatMap((p) => (p ? [normalize(p)] : []))
     .filter((p) => p.split(' ').length >= 3);
-  const traces = [...memory.list({ tier: 'working' }), ...memory.list({ tier: 'episodic' })].filter((r) => phrases.some((p) => normalize(r.text).includes(p)));
+  const traces = [...memory.list({ tier: 'working' }), ...memory.list({ tier: 'episodic' })].filter((r) => memoryOwnedBy(r, env.actor?.id) && phrases.some((p) => normalize(r.text).includes(p)));
   for (const trace of traces) memory.remove(trace.id);
   if (traces.length) persistMemory();
   scope.say(`Forgotten, ${callsign}: ${firstSentence(stripSaid(target.record.text))}.`);
@@ -190,7 +190,7 @@ export async function learn(env: RunEnv, utterance: string): Promise<void> {
     step.skip('No local model online');
     return;
   }
-  const known = new Set(memory.list({ tier: 'semantic' }).map((record) => normalize(stripSaid(record.text))));
+  const known = new Set(memory.list({ tier: 'semantic', actor: env.actor?.id ?? null }).map((record) => normalize(stripSaid(record.text))));
   const facts = verifiedFacts(utterance, completion.text).filter((f) => !known.has(normalize(f.fact)));
   if (facts.length === 0) {
     step.done('Nothing new to keep');
@@ -200,7 +200,7 @@ export async function learn(env: RunEnv, utterance: string): Promise<void> {
   let kept = 0;
   for (const { fact, quote } of facts) {
     const text = `${fact.replace(/\.$/, '')} (said ${today}).`;
-    const { result } = await scope.tool('memory', `Learned: ${fact.slice(0, 90)}`, { tool: 'memory.write', args: { text, tier: 'semantic', tags: ['learned'], quote } }, { parentId: step.id });
+    const { result } = await scope.tool('memory', `Learned: ${fact.slice(0, 90)}`, { tool: 'memory.write', args: { text, tier: 'semantic', tags: ['learned', 'private', ...(env.actor ? [actorTag(env.actor.id)] : [])], quote } }, { parentId: step.id });
     if (result.status === 'ok') kept += 1;
   }
   step.done(`${kept} learned`);

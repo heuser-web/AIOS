@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { json, parseBody } from '@/server/http';
 import { getRuntime } from '@/server/runtime';
 import { clientAddress, HOSTED, throttle, verifyAccess } from '@/server/team-auth';
+import { storageReady, flushStateSync } from '@/server/state-sync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +20,9 @@ function linked(request: Request): { member: string } | Response {
   const member = (request.headers.get('x-aios-member') ?? '').trim();
   const code = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   const team = getRuntime().config.team;
-  if (member && code && team?.members.some((m) => m.id === member) && verifyAccess(member, code)) return { member };
+  if (member && code && team?.members.some((m) => m.id === member) && verifyAccess(member, code)) {
+    return storageReady() ? { member } : json({ error: 'Shared storage is temporarily unavailable.' }, 503);
+  }
   const wait = throttle([`ip:${clientAddress(request)}`, `member:${member || 'unknown'}`]);
   if (wait > 0) return new Response(JSON.stringify({ error: 'Too many failed tries.' }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': String(wait) } });
   return json({ error: 'That access code does not match.' }, 401);
@@ -40,7 +43,7 @@ export async function GET(request: Request): Promise<Response> {
     .filter((r) => r.tags.includes('user-note') && r.tags.includes('remembered'))
     .slice(0, 200)
     .map((r) => ({ id: r.id, text: r.text, createdAt: r.createdAt, ...(r.title ? { title: r.title } : {}), ...(r.project ? { project: r.project } : {}), ...(r.tags.find((t) => t.startsWith('actor:')) ? { by: r.tags.find((t) => t.startsWith('actor:'))?.slice(6) } : {}) }));
-  const state: LinkState = { messages: aios.team.list(300), reads, online: aios.team.online(), notes };
+  const state: LinkState = { messages: aios.team.list(), reads, online: aios.team.online(), notes };
   return json(state);
 }
 
@@ -60,6 +63,7 @@ export async function POST(request: Request): Promise<Response> {
       runId,
     });
     if (result.status !== 'ok') return json({ error: result.status === 'error' ? result.error : 'Not filed.' }, 400);
+    try { await flushStateSync(); } catch { return json({ error: 'Your note could not be saved. Please try again.' }, 503); }
     const record = result.result as { id: string; text: string; createdAt: number; title?: string; project?: string };
     return json({ note: { id: record.id, text: record.text, createdAt: record.createdAt, by: who.member, ...(record.title ? { title: record.title } : {}), ...(record.project ? { project: record.project } : {}) } });
   }
@@ -67,7 +71,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!body.ok) return body.response;
   const result = await aios.gateway.request({
     tool: 'team.post',
-    args: { from: who.member, kind: body.data.kind, text: body.data.text, ...(body.data.to ? { to: body.data.to } : {}), via: 'mac' },
+    args: { from: who.member, kind: body.data.kind, text: body.data.text, ...(body.data.to ? { to: body.data.to } : {}), ...(body.data.replyTo ? { replyTo: body.data.replyTo } : {}), via: 'mac' },
     runId,
   });
   if (result.status !== 'ok') return json({ error: result.status === 'error' ? result.error : 'Not posted.' }, 400);
@@ -81,7 +85,12 @@ export async function PUT(request: Request): Promise<Response> {
   if (!aios.team) return json({ error: 'No team is configured.' }, 404);
   const body = await parseBody(request, TeamActionRequestSchema);
   if (!body.ok) return body.response;
-  if (body.data.action === 'read') return json({ lastRead: aios.team.markRead(who.member, body.data.at) });
-  const message = aios.team.setDone(body.data.id, who.member, body.data.done);
-  return message ? json({ message }) : json({ error: 'No such ask.' }, 404);
+  if (!aios.teamOps) return json({ error: 'No team is configured.' }, 404);
+  try {
+    if (body.data.action === 'read') return json({ lastRead: await aios.teamOps.markRead(who.member, body.data.at) });
+    const message = await aios.teamOps.setDone(body.data.id, who.member, body.data.done);
+    return message ? json({ message }) : json({ error: 'No such ask.' }, 404);
+  } catch {
+    return json({ error: 'Your update could not be saved. Please try again.' }, 503);
+  }
 }

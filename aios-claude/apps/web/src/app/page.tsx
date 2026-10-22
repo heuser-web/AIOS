@@ -4,6 +4,7 @@ import MissionControl from '@/components/MissionControl';
 import { getRuntime } from '@/server/runtime';
 import { bootToken } from '@/server/security';
 import { apiToken, HOSTED, readSessionCookie, SESSION_COOKIE } from '@/server/team-auth';
+import { crmDestination } from '@/server/hosted-config';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,7 @@ export default async function Page() {
     const runtime = getRuntime();
     const member = runtime.config.team?.members.find((m) => m.id === session.member);
     if (!member) redirect('/login');
-    return <MissionControl token={apiToken(session)} callsign={member.callsign} owner={member.name} hosted />;
+    return <MissionControl token={apiToken(session)} callsign={member.callsign} owner={member.name} memberId={member.id} crmUrl={crmDestination()} hosted />;
   }
   const host = (await headers()).get('host') ?? '';
   if (!LOCAL_HOST.test(host)) {
@@ -31,5 +32,5 @@ export default async function Page() {
   const runtime = getRuntime();
   const team = runtime.config.team;
   const local = team?.members.find((m) => m.id === team.local);
-  return <MissionControl token={bootToken()} callsign={local?.callsign ?? runtime.config.callsign} owner={local?.name ?? runtime.config.owner} hosted={false} />;
+  return <MissionControl token={bootToken()} callsign={local?.callsign ?? runtime.config.callsign} owner={local?.name ?? runtime.config.owner} memberId={local?.id} crmUrl={crmDestination()} hosted={false} />;
 }

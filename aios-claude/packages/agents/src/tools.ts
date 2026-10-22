@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { z } from 'zod';
-import { MEMORY_TIERS, type MemoryHit, type MemoryStore } from '@aios/memory';
+import { MEMORY_TIERS, memoryOwnedBy, type MemoryHit, type MemoryStore } from '@aios/memory';
 import type { PolicyGateway } from '@aios/policies';
 import {
   analyzeEnvDrift,
@@ -265,15 +265,16 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
     description: 'BM25 keyword + vector retrieval (neural when the local embedder answers) fused with reciprocal rank fusion.',
     args: z.object({
       query: z.string().min(1).max(400),
+      actor: z.string().max(40).optional(),
       tiers: z.array(z.enum(MEMORY_TIERS)).optional(),
       project: projectId.optional(),
       limit: z.number().int().min(1).max(20).default(6),
     }),
     effects: () => ['Reads AIOS memory (read-only)'],
     // Archived ventures stay in the store for history but never come back in an answer.
-    run: async ({ query, tiers, project, limit }): Promise<MemoryHit[]> => {
+    run: async ({ query, tiers, project, limit, actor }): Promise<MemoryHit[]> => {
       const active = new Set(portfolio.projects.map((p) => p.id));
-      const hits = await memory.searchAsync(query, { limit: limit * 2, ...(tiers ? { tiers } : {}), ...(project ? { project } : {}) });
+      const hits = await memory.searchAsync(query, { actor: actor ?? null, limit: limit * 2, ...(tiers ? { tiers } : {}), ...(project ? { project } : {}) });
       return hits.filter((hit) => !hit.record.project || active.has(hit.record.project)).slice(0, limit);
     },
   });
@@ -305,11 +306,11 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
   gateway.register({
     name: 'memory.forget', title: 'Forget a note', tier: 'SCOPED', risk: 'low',
     description: 'Removes a note the owner taught AIOS (remembered or learned). Curated facts and documents are not removable.',
-    args: z.object({ id: z.string().min(1).max(120) }),
+    args: z.object({ id: z.string().min(1).max(120), actor: z.string().max(40).optional() }),
     effects: () => ['Deletes one note from AIOS memory (your projects are untouched)'],
-    run: async ({ id }) => {
+    run: async ({ id, actor }) => {
       const record = memory.get(id);
-      if (!record || record.tier !== 'semantic' || !record.tags.includes('user-note')) throw new Error('Only notes you taught me can be forgotten');
+      if (!record || record.tier !== 'semantic' || !record.tags.includes('user-note') || !memoryOwnedBy(record, actor ?? null)) throw new Error('Only notes you taught me can be forgotten');
       memory.remove(id);
       deps.persistMemory();
       return record;
@@ -329,10 +330,11 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
       kind: z.enum(TEAM_KINDS),
       text: z.string().min(1).max(2000),
       to: memberId.optional(),
+      replyTo: z.string().min(1).max(64).optional(),
       via: z.enum(['voice', 'text', 'board', 'mac']).default('text'),
     }),
     effects: ({ from, to, kind }) => [`Posts ${kind === 'ask' ? 'an ask' : `a ${kind}`} from ${who(from)}${to ? ` to ${who(to)}` : ' to the team'} (AIOS state only)`],
-    run: async ({ from, kind, text, to, via }): Promise<TeamMessage> => (deps.teamOps ? deps.teamOps.post({ from, kind, text, to, via }) : team.post({ from, kind, text, to, via })),
+    run: async ({ from, kind, text, to, replyTo, via }): Promise<TeamMessage> => (deps.teamOps ? deps.teamOps.post({ from, kind, text, to, replyTo, via }) : team.post({ from, kind, text, to, replyTo, via })),
   });
 
   gateway.register({
@@ -341,9 +343,9 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
     args: z.object({ member: memberId, markRead: z.boolean().default(false) }),
     effects: ({ member }) => [`Reads the channel for ${who(member)}`],
     run: async ({ member, markRead }) => {
-      const messages = team.list(200);
+      const messages = team.list();
       const lastRead = team.lastRead(member);
-      if (markRead) team.markRead(member);
+      if (markRead) await (deps.teamOps?.markRead(member, messages.at(-1)?.at ?? Date.now()) ?? team.markRead(member));
       return { messages, lastRead, online: team.online() };
     },
   });

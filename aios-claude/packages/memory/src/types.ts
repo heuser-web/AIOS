@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * working     what is happening in this session (not persisted)
+ * working     the founder's bounded conversation history (persisted by the app)
  * episodic    what AIOS did: runs, results, decisions (persisted)
  * semantic    facts about your projects, each with a source line
  * procedural  rules and how-tos you work by (never `git add -A`, paper only…)
@@ -45,6 +45,8 @@ export interface MemoryHit {
 }
 
 export interface SearchOptions {
+  /** When supplied, enforce personal-memory ownership before ranking; null is the local untagged owner. */
+  actor?: string | null;
   tiers?: readonly MemoryTier[];
   project?: string;
   limit?: number;

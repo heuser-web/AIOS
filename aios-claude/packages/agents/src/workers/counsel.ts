@@ -1,4 +1,4 @@
-import { activeVentures, personaFor, portfolioContext, projectName, soleVenture, teamContext, type RunEnv } from '../context';
+import { activeVentures, personaFor, portfolioContext, projectName, sharedDiscussionContext, soleVenture, teamContext, type RunEnv } from '../context';
 import { annotateDates } from '../dates';
 import { dossierContext, dossiersMentioned } from '../dossiers';
 import { buildCounselPrompt, splitSentences } from '../jarvis-persona';
@@ -74,6 +74,7 @@ export async function counsel(env: RunEnv, question: string, project?: string): 
   const context = annotateDates(
     [
       teamContext(env),
+      sharedDiscussionContext(env, 9_000, question),
       `Ventures (dossiers written ${'2026-10-19'}):\n${dossierContext({ focus: [...focus], budgetChars: focus.size ? 9_500 : 5_000, active })}`,
       snapshot ? `Live portfolio:\n${portfolioContext(snapshot)}` : '',
       hits.length ? `Memories:\n${hits.map((h) => `- (${h.record.tier}${h.record.project ? `, ${h.record.project}` : ''}) ${h.record.text.slice(0, 360)}`).join('\n')}` : '',

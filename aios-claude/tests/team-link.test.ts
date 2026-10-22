@@ -10,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  */
 
 process.env.AIOS_HOSTED = '1';
+// This integration fixture persists to a throwaway disk; production uses MongoDB readiness.
+process.env.AIOS_PERSISTENT_DISK = '1';
 process.env.AIOS_SESSION_SECRET = 'z'.repeat(48);
 process.env.AIOS_ACCESS_ROMAN = 'roman-correct-horse';
 process.env.AIOS_ACCESS_JANSEN = 'jansen-battery-staple';
