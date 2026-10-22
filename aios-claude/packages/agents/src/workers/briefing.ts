@@ -2,7 +2,7 @@ import type { PortfolioSnapshot, ProjectSnapshot, ServiceHealth } from '@aios/po
 import { ago, nextStepOf, projectName, sinceMonth, soleVenture, spokenDate, spokenLabel, teammates, type RunEnv } from '../context';
 import { capitalize, humanList, pick, relativeDays, spokenCount } from '../jarvis-persona';
 import { asksFor, unreadFor, type TeamMessage } from '../team';
-import { feedsSentence, salesClause, STAGE_LABEL } from './feeds';
+import { feedsSentence, investorPositionSummary, salesClause, STAGE_LABEL } from './feeds';
 import { gist } from './team';
 
 export async function readSnapshot(env: RunEnv, parentId: string | null, force = false): Promise<PortfolioSnapshot | null> {
@@ -190,10 +190,18 @@ export async function brief(env: RunEnv): Promise<void> {
   const wit = pick(scope.runId, ['which is either ambition or a cry for help', 'which I admire from a safe distance', 'a monument to optimism']);
   const third = heavy?.git ? `${heavy.name} is carrying ${heavy.git.dirty} uncommitted files${sinceMonth(heavy.git.lastCommit?.date)}, ${wit}.` : '';
   const money = feedsSentence(snapshot.feeds, projectName(env, snapshot.feeds.sales?.project));
+  // Add enhanced investor position information to the money sentence if available
+  let enhancedMoney = money;
+  if (snapshot.feeds.investing?.ok && snapshot.feeds.investing.positions.length > 0) {
+    const positionSummary = investorPositionSummary(snapshot.feeds.investing);
+    if (positionSummary) {
+      enhancedMoney = `${money} ${positionSummary}`;
+    }
+  }
   // Three sentences at most: a service outage outranks the uncommitted-work aside.
   const down = snapshot.services.some((s) => s.alertOnDown && !s.ok);
   scope.artifact({ kind: 'table', title: 'Portfolio — ranked by activity', body: projectTable(snapshot), meta: { columns: 9 } });
-  const sentences = money ? [first, money, down ? services : third || services] : [first, services, third];
+  const sentences = enhancedMoney ? [first, enhancedMoney, down ? services : third || services] : [first, services, third];
   scope.say(sentences.filter(Boolean).join(' '));
 }
 

@@ -1,8 +1,10 @@
 'use client';
 
-import { Component, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { Bloom, ChromaticAberration, EffectComposer, Noise, Vignette } from '@react-three/postprocessing';
 import { BlendFunction, type BloomEffect } from 'postprocessing';
 import * as THREE from 'three';
@@ -17,7 +19,8 @@ import {
   MARKER_FRAGMENT, MARKER_VERTEX, POINTS_FRAGMENT, POINTS_VERTEX, RING_FRAGMENT, RING_VERTEX, ROUTE_FRAGMENT, ROUTE_VERTEX, SATELLITE_FRAGMENT, SATELLITE_VERTEX,
   STATE_CODE, SURFACE_FRAGMENT, SURFACE_VERTEX,
 } from './brain-shaders';
-import { getSurface } from './brain-surface';
+import { buildMeshSurface } from './brain-mesh';
+import { getSurface, type BrainSurface } from './brain-surface';
 import { BrainFallback2D } from './BrainFallback2D';
 import { createRingCanvas, createRingGeometry, drawRing, type RingLabel } from './ring-texture';
 
@@ -260,10 +263,48 @@ function Cortex({ geometry, uniforms, children }: { geometry: BrainGeometry; uni
 
 const noRaycast = () => null;
 
+const generatedSurfaces = new Map<string, Promise<BrainSurface | null>>();
+
+/** The Higgsfield-generated cortex, built once per detail level. Null until it loads, and for good if it cannot. */
+function loadGeneratedSurface(file: string): Promise<BrainSurface | null> {
+  let pending = generatedSurfaces.get(file);
+  if (!pending) {
+    pending = new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync(`/brand/${file}`)
+      .then((gltf) => {
+        const parts: { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4 }[] = [];
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) parts.push({ geometry: (o as THREE.Mesh).geometry, matrix: o.matrixWorld });
+        });
+        return buildMeshSurface(parts);
+      })
+      .catch(() => null);
+    generatedSurfaces.set(file, pending);
+  }
+  return pending;
+}
+
+function useGeneratedSurface(lowPower: boolean): BrainSurface | null {
+  const [surface, setSurface] = useState<BrainSurface | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadGeneratedSurface(lowPower ? 'brain-lite.glb' : 'brain.glb').then((s) => {
+      if (live) setSurface(s);
+    });
+    return () => {
+      live = false;
+    };
+  }, [lowPower]);
+  return surface;
+}
+
 /** The holographic skin over the point cloud: same anatomy, same transform, same uniforms. */
 function CortexSurface({ uniforms, lowPower }: { uniforms: Uniforms; lowPower: boolean }) {
+  const generated = useGeneratedSurface(lowPower);
   const resources = useMemo(() => {
-    const surface = getSurface(lowPower ? 'low' : 'full');
+    const surface = generated ?? getSurface(lowPower ? 'low' : 'full');
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(surface.positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(surface.normals, 3));
@@ -276,7 +317,7 @@ function CortexSurface({ uniforms, lowPower }: { uniforms: Uniforms; lowPower: b
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader: SURFACE_VERTEX, fragmentShader: SURFACE_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide });
     telemetry.surfaceVertices = surface.vertexCount;
     return { geometry, material };
-  }, [uniforms, lowPower]);
+  }, [uniforms, lowPower, generated]);
   useEffect(
     () => () => {
       resources.geometry.dispose();

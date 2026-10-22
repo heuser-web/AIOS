@@ -378,3 +378,141 @@ No existing observations at first setup.
 **Suggested improvement:** Note in the activation guidance that when another harness or connector rule claims the first tool call, invoke task-observer in the same parallel tool block (Skill call first in the block, the other call beside it). Both rules are satisfied; neither blocks the other.
 
 **Principle:** "Invoke X first" rules from independent sources compose cleanly when issued as parallel calls in one block; ordering conflicts only exist if calls are serialized across messages.
+
+## 2026-10-19 (AIOS website redesign with the Higgsfield REST API)
+
+### Observation 29: A connector's balance is not the user's API balance
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** "Use the Higgsfield API to redesign the AIOS website." The claude.ai Higgsfield connector reported credits 0 on a free plan, so the first pass degraded to code-only aesthetics. The user then said they had 30 USD "in Higgsfield API": a prepaid balance on the Higgsfield Console REST API (api.higgsfield.ai, Authorization: Key id:secret), a separate billing pool the MCP tools never touch. The key was already in aios-site/.env from an earlier session.
+**Skill:** New skill candidate: mcp-generation-preflight (extends the earlier "check the meter" observation)
+**Type:** open-source
+**Phase/Area:** Planning / budget preflight
+
+**Issue:** The preflight stopped at "connector says zero credits" and never asked which billing pool the user meant. A vendor can expose two unrelated wallets (consumer/MCP subscription credits vs developer API prepaid balance); a zero on one says nothing about the other. The REST path also needed no tool permission, which the MCP website builder did (see the next observation).
+
+**Suggested improvement:** In the preflight step: (1) name the billing pool each available path draws from (MCP connector account vs REST API key in the project env), (2) check the env for vendor API credentials before declaring zero budget, (3) when the user mentions a balance that contradicts the connector, treat it as a pointer to the other pool, not as a dispute. Add a one-line table to the skill: path, auth, wallet, permission gate.
+
+**Principle:** "Connected" and "funded" are per-path facts. Enumerate every route to a vendor (connector, SDK, raw REST) with its own wallet and its own permission gate before concluding the work is blocked.
+
+### Observation 30: Probe the gating action before investing in the pipeline
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** Higgsfield website-builder flow. Five reference documents were read and a design brief was fully planned before the first create_website call, which the Claude Code permission classifier then denied as a real-world transaction in autonomous mode. All of that preparation was stranded.
+**Skill:** website-builder-flow usage (vendor skill; capture in a local extras note) and task-observer "Pre-Flight Principle"
+**Type:** open-source
+**Phase/Area:** Sequencing / permission preflight
+
+**Issue:** The flow front-loads reading (design recipe, rubric, wow catalog, website flow) and only then reaches the one call that can be denied by the harness. In autonomous sessions a denied tool call is not retryable, so the order should be inverted: attempt the cheapest irreversible-gate action first (or confirm the permission rule exists) and read deeply only once the gate is open.
+
+**Suggested improvement:** Add a "gate probe" step at the top of any vendor pipeline whose later steps depend on a create/deploy/purchase tool: call it (or verify the permission rule for it) before loading more than the entry document. If denied, pivot immediately to the paths that need no permission (here: direct REST with the user's own key, local code changes) and report the exact rule the user can add.
+
+**Principle:** The step most likely to be refused should run first, while the sunk cost is still near zero.
+
+### Observation 31: Reusable recipe for generating brand plates with the Higgsfield REST API
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** Generated seven brand plates (4 candidates each, 28 images) for the AIOS redesign with Soul v2 over raw REST, picked winners from contact sheets, composed an OG cover, and wired everything into the Next app.
+**Skill:** New skill candidate: vendor-image-asset-pipeline (Higgsfield REST flavour)
+**Type:** open-source
+**Phase/Area:** Asset generation / selection / provenance
+**Reference file:** aios-site/scripts/higgsfield-assets.mjs (probe, generate, resume, pick modes) and aios-site/brand-candidates/manifest.json
+
+**Issue:** Several things only became clear by doing: (a) the vendor docs disagree with themselves (an OpenAPI stub listed num_images and 2K; the real Soul v2 page says batch_size 1 or 4 and resolution 720p/1080p), so the model page, not the index or spec, is the source of truth; (b) an auth probe that costs nothing exists (GET /requests/<zero uuid>/status returns 404 when the key is valid, 401 when not); (c) the first poll timed out after six minutes even though all jobs completed, and the naive fix (resubmit) would have double-charged, so a resume mode keyed by request_id was essential; (d) output URLs expire after about seven days, so download at completion; (e) raw candidates must not live under public/ or they ship with the deploy; (f) 2x2 labelled contact sheets built with sharp made selection fast and visible, and surfaced garbled text in three of four cover candidates that would otherwise have shipped.
+
+**Suggested improvement:** Package the script shape as a skill: credentials from env (accept combined "id:secret" or split), zero-cost auth probe, Idempotency-Key on submit, poll status_url with a generous timeout, resume-by-request-id, immediate download plus 960px previews, contact-sheet review with the image-reading tool, a pick step that writes only finals into public/ and composes any text overlays locally, and a manifest with prompts and request ids for provenance.
+
+**Principle:** Paid generation is a transaction log, not a function call: make every step idempotent and resumable by the vendor's request id, verify schemas on the model's own page, and never let unreviewed candidates reach a public folder.
+
+### Observation 32: Headless Chrome --window-size below the minimum width crops instead of reflowing
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** Verifying the AIOS redesign at phone width with system Chrome's --screenshot flag and --window-size=390,1400. The screenshot showed the header button and the diagnostic action cut off at the right edge, which looked like a horizontal-overflow bug in the new theme.
+**Skill:** run (built-in) / any visual-verification workflow; related to Observation 21 (CDP for screenshots)
+**Type:** open-source
+**Phase/Area:** Verification / responsive screenshots
+
+**Issue:** Chrome enforces a minimum window width, so a 390px --window-size lays the page out wider and then crops the capture. Nothing was actually overflowing: with CDP Emulation.setDeviceMetricsOverride (width 390, mobile true) documentElement.scrollWidth equalled innerWidth on both screens, and the layout reflowed correctly. Acting on the first screenshot would have meant "fixing" CSS that was fine.
+
+**Suggested improvement:** In any skill that verifies responsive layouts with headless Chrome, require device emulation over CDP (or Playwright's viewport option) for widths under about 500px, and pair every "looks broken" screenshot with a numeric probe (scrollWidth vs innerWidth, plus the elements whose right edge exceeds the viewport) before changing code.
+
+**Principle:** A screenshot is evidence of the capture method as much as of the page. Confirm a visual defect with a measurement taken under the right emulation before you fix it.
+
+### Observation 33: Two checkouts of one remote — match the user's description, not the folder name
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** Applying an AIOS overhaul that registered a project the user described as "shared repository, Cursor integration, Redis session specs / test isolation".
+**Skill:** New skill candidate: personal-portfolio-discovery (see Observation 6)
+**Type:** open-source
+**Phase/Area:** Discovery / registering a project path
+
+**Issue:** The first registration picked ~/<Project> because the folder name matched exactly. A second checkout of the same remote lived under a differently named parent folder ("<Project> shared repo"). Only the second matched the user's description: its branch name, its Redis config and its session request specs. The first was a personal checkout on an unrelated feature branch. A headless UI probe exposed the mismatch, because the inspector showed the wrong branch.
+
+**Suggested improvement:** In the discovery method, before registering a path, list every directory with that basename (find ~ -maxdepth 4 -name <name>, quoting paths with spaces). When there is more than one, score each candidate against the user's own description (branch, key files, stack words) and record why the winner won. Never silently hide the loser. It may hold uncommitted work, so leave it visible as a discovered folder.
+
+**Principle:** A name match is not an identity match. When the user describes a project by what it contains, verify the contents before binding a path to it.
+
+### Observation 34: Headless screenshots with the GPU disabled hide shader failures
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** Replacing the AIOS J.A.R.V.I.S. procedural brain with a generated 3D mesh. Earlier in the day the HUD had been "verified" with headless Chrome using --disable-gpu, which always showed the 2D SVG fallback. Once screenshots ran with --use-angle=metal (real WebGL2), the console showed a vertex shader compile error: the GLSL identifier `active` is a reserved word in GLSL ES 3.00. The same identifier was in the ORIGINAL point shader, so the shipped brain had never drawn its neuron points on WebGL2, only the connecting lines. The user's complaint that the brain "does not look as good as I would like" was partly this bug.
+**Skill:** 3d-web-experience (verification), run (built-in)
+**Type:** open-source
+**Phase/Area:** Verification of WebGL/three.js scenes
+
+**Issue:** Two failures stacked: (1) verification ran without a GPU, so every WebGL path silently fell back and nothing about the 3D scene was actually checked; (2) three.js logs a shader compile error and keeps rendering the rest of the scene, so a broken material never throws, never trips an error boundary, and is easy to miss without reading the console.
+
+**Suggested improvement:** In 3d-web-experience, add a verification step: screenshot with real WebGL (Chrome --use-angle=metal or swiftshader, never --disable-gpu), capture console errors over CDP, and fail the check on any "THREE.WebGLProgram: Shader Error". Add a pitfall note: GLSL ES 3.00 reserves words like active, input, output, filter, sample, common, partition, so ShaderMaterial code written for WebGL1 can break silently on WebGL2.
+
+**Principle:** A fallback that works perfectly can hide that the primary path never ran. When verifying a feature with graceful degradation, prove the primary path executed (and read its error channel), not just that the page looks fine.
+
+### Observation 35: Free estimate and validation endpoints map undocumented paid models before spending
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** The user asked for a Higgsfield 3D brain. Public REST docs list only image and video models; 3D models appeared only in the MCP connector, whose wallet had 0 credits. Probing `POST /estimate/<model-path>` with the funded REST key (free) returned 200 for `tripo3d/h3.1/image-to-3d` and `hunyuan3d/v3/image-to-3d` and 404 model_not_found for guesses. Sending each candidate field with a wrong type (an empty object) returned 400 naming the field and its allowed enum values, which mapped both schemas without a single paid call. MCP model listings supplied the candidate field names.
+**Skill:** New skill candidate: vendor-image-asset-pipeline (extends Observations 29 and 31)
+**Type:** open-source
+**Phase/Area:** Model discovery / schema mapping
+
+**Issue:** The documented catalogue was not the real catalogue. Without the probe, the task would have been reported as blocked (no 3D on the funded key) or would have required the user to fund a second wallet. Caveats found: the estimate endpoint returned $0 for the 3D models, so it cannot price them; unknown fields were accepted silently, so only a typed error proves a field exists; the completed-response URL list includes the API's own status and cancel URLs, which must be filtered before downloading.
+
+**Suggested improvement:** Add a "discovery" step to the pipeline skill: (1) derive candidate model paths from the vendor's naming pattern and any other client's model list (MCP, SDK), (2) probe them on the free estimate or dry-run endpoint, (3) map schemas by sending wrong-typed values for candidate field names, (4) record which facts are verified vs inferred (e.g. "price unconfirmed"), and (5) when collecting outputs, filter out the API's own request/status URLs.
+
+**Principle:** When docs and reality may diverge, use the vendor's own free validation surfaces as an oracle. A typed 400 is documentation; a silent 200 is not.
+
+### Observation 36: Turning a localhost single-user tool into a hosted team tool has a repeatable checklist
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** The user asked to narrow their AIOS (a local, single-user voice HUD over many repos) to one company and host it on Render for two co-founders. The tool was built around loopback-only security, a shell (git/npm), local models, file state and one orchestrator. Each of those had to change, and several failure modes only appeared in tests or real-browser runs.
+**Skill:** New skill candidate: localhost-to-hosted-team
+**Type:** open-source
+**Phase/Area:** Architecture / deployment / verification
+
+**Issue:** The work that made it safe and usable followed a pattern worth reusing. (1) Narrow scope by archiving, not deleting: filter knowledge (dossiers, seeds, prompts) by the active registry at runtime, and keep archived content out of anything shipped to the browser of a co-worker who should not see it. (2) Replace the loopback guard with a signed HttpOnly session plus a per-session token embedded in the page (keeps the double-submit CSRF shape), with per-person secrets in env (deleting one revokes that person) and login throttling that counts only failures for machine clients. (3) Unregister, rather than block, every tool that touches a shell or a checkout on the server, and make those commands answer where they do run. (4) One orchestrator per person, with per-person conversation tags, so one person's run never blocks the other and context never mixes. (5) Free tiers have no disk: keep file stores and add a restore-at-boot (framework init hook) plus debounced backup to an existing database, and warn in the UI when state is not durable. (6) Read the repo through the forge API (docs, planning, commits, PRs) when the checkout is absent. (7) Audit native dependencies' postinstall scripts for the target OS (onnxruntime-node downloads CUDA on Linux x64 unless ONNXRUNTIME_NODE_INSTALL_CUDA=skip). (8) A two-browser e2e (two people, live push between them) plus screenshots at phone width; it found a presence race, a phone layout that buried the main feature under a 3D canvas, and a header overlap that every functional check passed. (9) A unit test caught that "posting marks everything read" silently buries unread messages: read markers must advance only on actual reads.
+
+**Suggested improvement:** Create a skill "localhost-to-hosted-team" whose body is this checklist, each item with its failure mode and a verification step (cookie tamper/expiry/revocation tests; tool registry assertion that no exec tools exist in hosted mode; restore-onto-empty-disk round trip against a throwaway database; two-browser e2e; phone-width screenshot review).
+
+**Principle:** A tool's security model, state model and UI layout all encode "one person on one machine". Hosting it for a team means revisiting each of those assumptions explicitly, and proving each change with a test that would have failed before it.
+
+### Observation 37: Spoken or written confirmations must be derived from the outcome, not the configuration
+
+**Status:** OPEN
+**Date:** 2026-10-19
+**Session context:** Same AIOS session. "Remember that…" replied "Noted. Jansen's J.A.R.V.I.S. knows it too." whenever a team was configured, including on a Mac whose link to the shared server was missing or had just failed, where the note stayed local. Separately, a deploy guide drafted for the co-founder claimed HQ "links you back to the CRM" and "never stores contact details"; neither was implemented or guaranteed.
+**Skill:** All skills
+**Type:** open-source
+**Phase/Area:** Agent output copy / documentation
+
+**Issue:** Both claims were written from intent ("the team shares memory", "HQ is privacy-first") rather than from what the code path actually did on that call. Caught by a self-review pass, then pinned with a test where the link uses a wrong code and the reply must say "Noted on this Mac only".
+
+**Suggested improvement:** Add to the cross-cutting principles: any confirmation an agent or product speaks ("sent", "shared", "saved", "they'll see it") is computed from the result of the operation on that call, with a distinct message for each outcome (success, partial, local-only, failed). Docs written for third parties get a claims pass: each capability sentence is checked against the code before handover.
+
+**Principle:** A confirmation is a factual claim about what just happened. If it can be wrong in some branch, that branch needs its own words.
