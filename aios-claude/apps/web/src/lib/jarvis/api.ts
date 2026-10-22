@@ -2,6 +2,7 @@ import { BrainEventSchema, type BrainEvent, type CommandRequest, type DecisionRe
 import { MemoryHitSchema } from '@aios/agents/events';
 import { SystemStatusSchema, type SystemStatus } from '@aios/agents/status';
 import { PortfolioSnapshotSchema, type PortfolioSnapshot } from '@aios/portfolio/schemas';
+import { TeamMessageSchema, TeamStateSchema, type TeamKind, type TeamState } from '@aios/agents/team';
 import { z } from 'zod';
 import { readNdjson } from './ndjson';
 
@@ -21,28 +22,34 @@ export class ApiError extends Error {
 export class AiosApi {
   invalidEvents = 0;
 
-  constructor(private readonly token: string) {}
+  constructor(private readonly token: string, private readonly hosted = false) {}
 
   private headers(contentType = true): HeadersInit {
     return { 'x-aios-token': this.token, ...(contentType ? { 'content-type': 'application/json' } : {}) };
   }
 
+  /** On the hosted HQ a 401 means the session ended: back to the front door. */
+  private async fail(response: Response): Promise<never> {
+    if (this.hosted && response.status === 401 && typeof window !== 'undefined') window.location.assign('/login');
+    throw new ApiError(await errorText(response), response.status);
+  }
+
   private async getJson(path: string): Promise<unknown> {
     const response = await fetch(path, { headers: this.headers(false), cache: 'no-store' });
-    if (!response.ok) throw new ApiError(await errorText(response), response.status);
+    if (!response.ok) return this.fail(response);
     return response.json();
   }
 
-  private async postJson(path: string, body: unknown): Promise<unknown> {
-    const response = await fetch(path, { method: 'POST', headers: this.headers(), body: JSON.stringify(body) });
-    if (!response.ok) throw new ApiError(await errorText(response), response.status);
+  private async postJson(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): Promise<unknown> {
+    const response = await fetch(path, { method, headers: this.headers(), body: JSON.stringify(body) });
+    if (!response.ok) return this.fail(response);
     return response.json();
   }
 
   /** Streams brain events; each line is validated against the shared Zod contract. */
   private async stream(path: string, body: unknown, onEvent: (event: BrainEvent) => void, signal?: AbortSignal): Promise<void> {
     const response = await fetch(path, { method: 'POST', headers: this.headers(), body: JSON.stringify(body), ...(signal ? { signal } : {}) });
-    if (!response.ok || !response.body) throw new ApiError(await errorText(response), response.status);
+    if (!response.ok || !response.body) return this.fail(response);
     await readNdjson(response.body, (value) => {
       const parsed = BrainEventSchema.safeParse(value);
       if (parsed.success) onEvent(parsed.data);
@@ -135,6 +142,35 @@ export class AiosApi {
   async realtimeConfigured(): Promise<boolean> {
     const body = (await this.getJson('/api/jarvis/realtime').catch(() => ({ configured: false }))) as { configured?: boolean };
     return Boolean(body.configured);
+  }
+
+  /** The founders' board; null when this AIOS has no team. */
+  async team(): Promise<TeamState | null> {
+    try {
+      return TeamStateSchema.parse(await this.getJson('/api/team'));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  async teamPost(text: string, kind: TeamKind, to?: string) {
+    const body = (await this.postJson('/api/team', { text, kind, ...(to ? { to } : {}) })) as { message?: unknown };
+    return TeamMessageSchema.parse(body.message);
+  }
+
+  async teamRead(at: number): Promise<number> {
+    const body = (await this.postJson('/api/team', { action: 'read', at }, 'PUT')) as { lastRead?: number };
+    return body.lastRead ?? at;
+  }
+
+  async teamDone(id: string, done: boolean) {
+    const body = (await this.postJson('/api/team', { action: 'done', id, done }, 'PUT')) as { message?: unknown };
+    return TeamMessageSchema.parse(body.message);
+  }
+
+  async logout(): Promise<void> {
+    await fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' } }).catch(() => undefined);
   }
 
   eventsUrl(): string {

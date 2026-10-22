@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { COMMAND_EXAMPLES } from '@aios/agents/intents';
+import { CHECKOUT_INTENTS, COMMAND_EXAMPLES, type IntentKind } from '@aios/agents/intents';
 import { PLAYBOOK } from '@aios/agents/playbook';
 import { EMPTY, setMode, useJarvisStore } from '@/lib/jarvis/store';
 import { ChevronRight, Command, LayoutDashboard, Orbit, Power, Search, Settings2 } from './icons';
@@ -31,6 +31,8 @@ export function CommandPalette() {
   const open = useJarvisStore((s) => s.paletteOpen);
   const projects = useJarvisStore((s) => s.portfolio?.projects ?? EMPTY);
   const kill = useJarvisStore((s) => s.killSwitch.engaged);
+  const hosted = useJarvisStore((s) => s.hosted);
+  const team = useJarvisStore((s) => s.team);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
@@ -47,13 +49,24 @@ export function CommandPalette() {
       seen.add(key);
       list.push(entry);
     };
-    for (const c of COMMAND_EXAMPLES) add({ id: `ex-${c.say}`, label: c.say, hint: c.hint, group: 'Commands', run: say(c.say) });
+    // On the hosted HQ, commands that need the checkout are not offered (they run on the Mac build).
+    const here = (kind: IntentKind) => !(hosted && CHECKOUT_INTENTS.has(kind));
+    for (const c of COMMAND_EXAMPLES) if (here(c.kind)) add({ id: `ex-${c.say}`, label: c.say, hint: c.hint, group: 'Commands', run: say(c.say) });
+    if (team) {
+      add({ id: 'team-board', label: 'Open the founders’ board', hint: 'Notes, asks and decisions you share', group: team.name, run: () => useJarvisStore.setState({ leftTab: 'team', mode: 'hud' }) });
+      for (const m of team.members.filter((x) => x.id !== team.me)) add({ id: `team-asks-${m.id}`, label: `What does ${m.name} need from me?`, hint: 'Open asks waiting on you', group: team.name, run: say(`What does ${m.name} need from me?`) });
+    }
     for (const p of PLAYBOOK) {
+      if (!here(p.kind)) continue;
       const owner = p.project ? projects.find((x) => x.id === p.project)?.name ?? p.category : p.category;
       add({ id: `pb-${p.say}`, label: p.say, hint: p.why, group: p.kind === 'counsel' ? `${owner} · counsel` : owner, run: say(p.say) });
     }
     for (const p of projects) {
       add({ id: `st-${p.id}`, label: `Status on ${p.name}`, hint: p.tagline, group: p.name, run: say(`Status on ${p.name}`) });
+      if (hosted) {
+        add({ id: `ship-${p.id}`, label: `What shipped in ${p.name}?`, hint: 'Recent commits and open pull requests on GitHub', group: p.name, run: say(`Latest commits on ${p.name}`) });
+        continue;
+      }
       if (p.git) add({ id: `rv-${p.id}`, label: `Review uncommitted changes in ${p.name}`, hint: `${p.git.dirty} uncommitted on ${p.git.branch}`, group: p.name, run: say(`Review the uncommitted changes in ${p.name}`) });
       if (p.git?.dirty) add({ id: `cm-${p.id}`, label: `Commit plan for ${p.name}`, hint: 'Explicit-path staging, never git add -A', group: p.name, run: say(`How should I commit ${p.name}?`) });
       if (p.hasEnvCheck) add({ id: `env-${p.id}`, label: `Check env drift in ${p.name}`, hint: 'Undocumented keys + drafted template patch', group: p.name, run: say(`Check env drift in ${p.name}`) });
@@ -66,7 +79,7 @@ export function CommandPalette() {
       { id: 'kill', label: kill ? 'Release the kill switch' : 'Engage the kill switch', hint: '⌘⇧K', group: 'Safety', run: () => void controller?.setKillSwitch(!kill) },
     );
     return list;
-  }, [controller, projects, kill]);
+  }, [controller, projects, kill, hosted, team]);
 
   const filtered = useMemo(() => {
     const ranked = entries

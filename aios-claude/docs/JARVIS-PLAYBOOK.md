@@ -7,192 +7,122 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
-| Brief me | Portfolio, the nearest deadline, live money and services in three sentences | `brief` |
+| Brief me | Conversations against the kill criterion, what your co-founder left you, then leads or code | `brief` |
 | Catch me up | The same briefing when you have been away | `brief` |
-| What should I focus on today? | One priority from deadline math, activity and the next step on file | `focus` |
-| Plan my day | Priority ladder across every project, pushiest item first | `focus` |
-| Deadlines | Every dated milestone read live from your GSD planning files | `deadlines` |
-| How many days until the kill criterion? | The LifeSwitch countdown, to the day | `deadlines` |
-| Check services | Ollama, the Investor Council API, the Roblox proxy and the LifeSwitch dev server | `services` |
-| Is Ollama up? | Health of the local model that answers every open question | `services` |
-| How is my investor account doing? | Equity, percent since the $100k start and today, from the running council | `investing` |
-| How are LifeSwitch sales? | Conversations against the kill criterion, pilots, paying firms and new leads | `sales` |
-| Any new leads? | Inbound website leads waiting in the CRM | `sales` |
+| What should I focus on today? | One action: asks waiting on you, new leads, pace, the next date, the plan on file | `focus` |
+| Plan my day | Today's ladder, pushiest item first | `focus` |
+| Deadlines | Sales loop, paid SKU, feature freeze and the kill criterion, read live from planning | `deadlines` |
+| How many days until the kill criterion? | The countdown, to the day | `deadlines` |
+| Is the LifeSwitch dev server up? | Health of the local dev server (on the Mac) | `services` |
 
-## LifeSwitch · sell
+## Sell
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
+| How are LifeSwitch sales? | Conversations, pace, pilots, paying firms and the latest stage moves from the CRM | `sales` |
 | How many conversations have we logged? | The count that decides December 14, with pace | `sales` |
 | What's in the pipeline? | Firms by stage: Lead, Contacted, Conversation, demo, Pilot, Paying | `sales` |
-| Key dates for LifeSwitch | Sales loop, feature freeze and the kill-criterion date | `deadlines` · lifeswitch |
-| Should I keep building the CRM or start selling? | A verdict measured against the build-versus-sell guardrail | `counsel` · lifeswitch |
-| Is it worth making the attorney pilot free? | Pilot pricing is an open question; J.A.R.V.I.S. takes a side | `counsel` |
-| What do you think about splitting the twenty conversations ten and ten? | The advisor/attorney split both founders have not accepted yet | `counsel` |
+| Any new leads? | Website leads waiting in the CRM inbox | `sales` |
 | Give it to me straight: are we on pace for December? | Pace maths from the live CRM feed, no softening | `counsel` |
-| Push back on my plan to add vault features before a firm pays us | Invites the pushback you asked for | `counsel` |
-| What's the risk of cold emailing Nevada firms before the counsel session? | CAN-SPAM, telemarketing statute and the approved-claims sheet | `counsel` |
+| Should we make the attorney pilot free? | Pilot pricing is open; J.A.R.V.I.S. takes a side | `counsel` |
 | Which is better, attorneys first or advisors first? | Segment order against the pilot requirement | `counsel` |
-| Why did we decide the will ships first? | Cited from the 2026-09-15 decision in the project brief | `research` |
-| What did we decide about the CRM AI provider? | Ollama in dev, Claude in production, from the CRM state file | `research` · lifeswitch |
-| Research the launch checklist | Render, Atlas, Resend, Stripe and legal steps, cited by line | `research` |
-| What do you remember about the attorney pilot? | Every pilot fact in memory, ranked | `memory_search` |
-| Walk me through the LifeSwitch pricing | $11 a month or $108 a year, the trial, and what Stripe must match | `ask` |
-| Explain the LifeSwitch kill rule in plain English | What happens if there is no paying customer after twenty conversations | `ask` |
-| What does the pro console sell to a law firm? | The enterprise product in one breath | `ask` |
-| What would a Nevada estate attorney ask in the first call? | Prepares the call guide answers | `ask` |
-| Draft my opening line for a cold call to an estate firm | A line you can actually say, in your voice | `ask` |
+| What do you think about splitting the twenty conversations ten and ten? | The advisor/attorney split neither founder has accepted yet | `counsel` |
+| What's the risk of cold emailing Nevada firms before the counsel session? | CAN-SPAM, the telemarketing statute and the approved-claims sheet | `counsel` |
+| Push back on adding vault features before a firm pays us | Invites the pushback you asked for | `counsel` |
+| What would a Nevada estate attorney ask in the first call? | Prepares the call-guide answers | `ask` |
+| Draft my opening line for a cold call to an estate firm | A line you can actually say | `ask` |
 | What objections will a law firm raise about the switch? | Custody, liability and notarization objections, answered | `ask` |
+| Write a follow-up for a firm that went quiet after the demo | Two short paragraphs to paste into the CRM reply | `ask` |
 | What must be true before a firm pays us? | The checklist between a pilot and revenue | `ask` |
-| Are the founders' postal addresses set up for cold email? | One of the open items before outreach | `ask` |
-| What would make me kill LifeSwitch in December? | The honest version of the kill criterion | `ask` |
+| What does the pro console sell to a law firm? | The enterprise product in one breath | `ask` |
+| Walk me through the LifeSwitch pricing | $11 a month or $108 a year, the trial, and what Stripe must match | `ask` |
 
-## LifeSwitch · build
+## Customers & relationships
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
-| Status on LifeSwitch | Branch, uncommitted files, last commit and planning position | `project_status` · lifeswitch |
-| Review the uncommitted changes in LifeSwitch | Read-only diff review: credentials, conflict markers, debug output | `review_changes` · lifeswitch |
-| What's changed in LifeSwitch? | The same review, said casually | `review_changes` · lifeswitch |
-| How should I commit the CRM? | Explicit-path staging plan for the uncommitted CRM, never git add -A | `commit_plan` · lifeswitch |
-| Check env drift in LifeSwitch | Keys the code reads that .env.local.example never documents | `env_drift` · lifeswitch |
-| Run the LifeSwitch tests | The 193-test unit suite, behind your authorization | `run_tests` · lifeswitch |
-| Apply the patch to LifeSwitch | Writes the drafted env template patch after a second authorization | `apply_patch` · lifeswitch |
-| Should I ship the will templates before a Nevada attorney reviews them? | The legal memo says no; hear it said plainly | `counsel` |
-| Am I wrong to keep Legacy in localStorage for the pilot? | A cleared cache loses an estate plan; the trade-off, judged | `counsel` |
+| Research the lead list | 114 researched firms: Nevada first, then the West Coast; how to read the confidence notes | `research` |
+| Research the wealth manager channel | Why RIAs are their own segment, cited | `research` |
+| Research the lawyer problem | What a law firm needs from LifeSwitch before it says yes | `research` |
+| Who should we call first in Nevada? | Fit ranking from the lead research, in one answer | `ask` |
+| How do we keep leads to public business information only? | The lead rules: no scraping behind logins, no guessed emails | `ask` |
+| What did we decide about the attorney pilot? | Every pilot decision on file, cited | `research` |
+| What do you remember about the Reno firm? | Notes either founder taught J.A.R.V.I.S. about a firm | `memory_search` |
+| Remember that the Reno firm prefers morning calls | A shared note: both founders’ J.A.R.V.I.S. know it | `remember` |
+| Explain the RIA channel in two sentences | The advisor pitch, short enough to say | `ask` |
+
+## Founders
+
+| Say | What J.A.R.V.I.S. does | Command |
+|---|---|---|
+| Any messages? | What your co-founder left since you last looked | `team_read` |
+| What did Jansen say? | Jansen's latest, read aloud | `team_read` |
+| What did Roman say? | Roman's latest, read aloud | `team_read` |
+| What does Jansen need from me? | Asks waiting on you, oldest first | `team_asks` |
+| What does Roman need from me? | Asks waiting on you, oldest first | `team_asks` |
+| Any open asks? | Both directions: waiting on you, and what you are waiting on | `team_asks` |
+| Tell Jansen the Reno firm wants a demo Thursday | A note on the board; on screen at once if Jansen is online | `team_post` |
+| Tell Roman the demo went well | A note on the board; on screen at once if Roman is online | `team_post` |
+| Ask Jansen to send the pilot terms | An ask: it stays open until someone marks it done | `team_post` |
+| Remind Roman to log yesterday's call | A reminder is an ask with a nudge | `team_post` |
+| Log a decision: the attorney pilot is free for sixty days | Filed as a decision both founders can find later | `team_post` |
+| Post to the team: the bar directory terms are read | A note for everyone | `team_post` |
+| Should we split the twenty conversations by founder? | Who owns which segment, judged against the focus lock | `counsel` |
+
+## Build & ship
+
+| Say | What J.A.R.V.I.S. does | Command |
+|---|---|---|
+| Status on LifeSwitch | Branch, last commit, pull requests and planning position | `project_status` · lifeswitch |
+| What shipped this week? | Commits on the tracked branch and open pull requests | `code_activity` |
+| Any open pull requests? | What is waiting for review on GitHub | `code_activity` |
+| Should we merge the CRM branch to main today? | The sales link is not live until it is; the trade-off, judged | `counsel` |
+| Review the uncommitted changes in LifeSwitch | Read-only diff review: credentials, conflict markers, debug output (on the Mac) | `review_changes` · lifeswitch |
+| How should I commit LifeSwitch? | Explicit-path staging plan, never git add -A (on the Mac) | `commit_plan` · lifeswitch |
+| Check env drift in LifeSwitch | Keys the code reads that .env.local.example never documents (on the Mac) | `env_drift` · lifeswitch |
+| Run the LifeSwitch tests | The unit suite, behind your authorization (on the Mac) | `run_tests` · lifeswitch |
+| Apply the patch to LifeSwitch | Writes the drafted env template patch after a second authorization (on the Mac) | `apply_patch` · lifeswitch |
+| What's the risk of keeping Legacy in localStorage for the pilot? | A cleared cache loses an estate plan; the trade-off, judged | `counsel` |
 | Explain the two encryption layers in LifeSwitch | Envelope encryption at rest and zero-knowledge sealing in the browser | `ask` |
-| How does the LifeSwitch ID keep card data in the link itself? | Data-in-link: the card lives in the URL hash | `ask` |
 | Summarize the CRM focus lock rules | One goal, three tasks a day, two-founder overrides | `ask` |
 | Research the Stripe webhook setup | The five events and the signing secret, from the launch checklist | `research` |
-
-## GoMojo · grow
-
-| Say | What J.A.R.V.I.S. does | Command |
-|---|---|---|
-| Status on GoMojo | Branch, uncommitted work and the multi-city milestone | `project_status` · gomojo |
-| Should GoMojo charge five dollars or nine ninety-nine a month? | The two price lists disagree; J.A.R.V.I.S. picks one and says why | `counsel` · gomojo |
-| Give it to me straight: is the Everywhere tier a promise we can keep? | Every future city free for life, judged against the roadmap | `counsel` |
-| What's the risk of launching Reno before Stripe is live? | Second city versus first dollar | `counsel` |
-| Push back on adding a native app before 200 subscribers | Tier 1 spend against the month-3 target | `counsel` |
-| What do you think about the valet QR pilot? | The enterprise wedge, judged | `counsel` |
-| Talk me out of building Night Rescue this month | The killer feature versus the next 200 subscribers | `counsel` |
-| Research the sacred-moment rule | Never sell the anchor on proposals or anniversaries, cited | `research` |
-| Why did we decide to price on certainty? | Insurance psychology over feature gating, from the masterplan | `research` |
-| What do you remember about Reno? | Catalog size, budget gate and launch order | `memory_search` |
-| Explain how the budget-fit engine keeps a night within ten percent | LLM composes, a deterministic step post-fits to real catalog prices | `ask` |
-| Who are Romey's seven agents? | BudgetBot to LocalBot, and what each one argues for | `ask` |
-| What does a hotel partner pay GoMojo? | Partner subscriptions and cover-based sponsorship | `ask` · gomojo |
-| Write Romey's pitch for a casino partner in two sentences | Partner copy you can paste into an email | `ask` |
-| What should a Reno launch checklist contain? | Catalog, hotzones, budget gate, entitlements, partners | `ask` |
-| How does fit-gated sponsorship protect trust? | Quality gates the auction; Featured never overrides fit | `ask` |
-| What does the $1,000 story prove to a partner? | Why tiny costs let the $5 tier exist | `ask` |
-| What breaks first if GoMojo gets ten thousand users? | File-backed stores and provider ceilings, named | `ask` · gomojo |
-| Where does Romey's intent graph become money? | The masterplan thesis in one answer | `ask` |
-
-## GoMojo · engine
-
-| Say | What J.A.R.V.I.S. does | Command |
-|---|---|---|
-| Review the uncommitted changes in GoMojo | Diff review of the budget-fidelity branch | `review_changes` · gomojo |
-| What's changed in GoMojo? | The same review, said casually | `review_changes` · gomojo |
-| How should I commit GoMojo? | Grouped by server, data and client; explicit paths only | `commit_plan` · gomojo |
-| Check env drift in GoMojo | Server and client env keys missing from .env.example | `env_drift` · gomojo |
-| Run the GoMojo catalog lint | The venue catalog lint gate, behind your authorization | `run_tests` · gomojo |
-| Should I let the local fallback skip the budget repair? | The $108-on-$500 bug, remembered | `counsel` |
-| Am I wrong to keep Gemini out of the provider ladder? | The ladder is a hard rule; hear why | `counsel` |
-| Explain GoMojo's provider ladder | Ollama to OpenAI, the circuit breaker, and num_ctx | `ask` |
-| Why do GoMojo venues hallucinate when num_ctx is too small? | Ollama truncates the prompt from the front | `ask` |
-
-## Investor Council
-
-| Say | What J.A.R.V.I.S. does | Command |
-|---|---|---|
-| Tell me about the Investor Council | Branch, recent commits and what changed last | `project_status` · goinvesting |
-| What are my positions? | Open paper positions from the running API | `investing` |
-| How much am I up? | Percent since the $100,000 start and today | `investing` |
-| Should the council ever trade real money? | Paper-only is a hard rule; the exception is a human-gated CLI | `counsel` |
-| What's the risk of running the council on local models? | Three model families instead of six, two orders of magnitude slower | `counsel` |
-| Give it to me straight: can I trust the backtests? | Archived ablations are untrustworthy; recorded configs or nothing | `counsel` |
-| Am I wrong to size positions small? | $100k paper feels like $5k, by design | `counsel` |
-| Research the quorum rule | Two thirds of the panel, abstentions excluded, cited | `research` |
-| What did we decide about abstentions? | ABSTAIN is first-class and never a HOLD | `research` |
-| What do you remember about paper trading? | Every paper-only fact in memory | `memory_search` |
-| Explain the Kelly, meta-label and regime gates | How a BUY vote becomes a dollar amount | `ask` |
-| Who votes in the council and who only briefs? | Six voters on six labs; Langer and Chanos brief | `ask` |
-| What happens when OpenRouter runs out of credit? | Six abstentions and NO_QUORUM everywhere; the preflight that catches it | `ask` |
-| What would make the council go to no quorum tomorrow? | Outages, balance, parse failures | `ask` |
-| Summarize the hard rules for the council | Paper only, no .env, small sizes, long-only, educational copy | `ask` · goinvesting |
-| What does Kronos contribute and at what weight? | Rank input at 0.45, never the owner of the rank | `ask` |
+| Research the launch checklist | Render, Atlas, Resend, Stripe and legal steps, cited by line | `research` |
 
 ## Counsel
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
-| Should I spend tomorrow on GoMojo or LifeSwitch? | A verdict from the two deadlines, not a shrug | `counsel` |
-| What's your honest take on running three companies at once? | The question nobody else will answer straight | `counsel` |
-| Play devil's advocate on LifeStyle | The case against a fourth consumer product | `counsel` · lifestyle |
+| Should I keep building the CRM or start selling? | A verdict measured against the build-versus-sell guardrail | `counsel` |
 | Convince me to stop building and start selling | The sales-loop argument, made properly | `counsel` |
 | Sanity check: is December fourteenth realistic? | Pace against the three counters | `counsel` |
-| Be honest: what am I avoiding? | Reads the open questions and uncommitted work for the answer | `counsel` |
-| Poke holes in the GoGlobal roadmap | Tier by tier, where the funding assumptions bend | `counsel` |
-| Critique the $1,000 story | Strength and weakness of the no-VC pitch | `counsel` |
-| Which is better, one price for every city or city passes? | Everywhere versus Local Pass, decided | `counsel` |
-| Rate my plan to launch two cities a quarter | Cadence against catalog and partner work per city | `counsel` |
-| Is it a mistake to keep Cleo out of git? | This disk is its only copy | `counsel` · cleo |
-| Second opinion: should the pilot be free? | Pilot economics against the paid SKU deadline | `counsel` |
-| Talk me into committing the CRM today | The sales system is uncommitted; hear the case | `counsel` |
-| Do you think I'm spreading myself too thin? | Nine projects, three live ventures, one founder | `counsel` |
-| Would you take the Everywhere tier off the pricing page? | A disabled promise should not be advertised | `counsel` |
-| Is it time to stop coding GoMojo and sell it? | Monetization is shipped; what is left is customers | `counsel` |
-| Gut check: should the pilot be ten clients or five? | Pilot size against the attorney calendar | `counsel` |
+| Be honest: what are we avoiding? | Reads the open questions for the answer | `counsel` |
 | Tear my December plan apart | Adversarial review of the kill-criterion plan | `counsel` |
-| Should AIOS get a feature before LifeSwitch gets a customer? | The tool in service of the ventures, not the other way round | `counsel` |
-
-## Engineering
-
-| Say | What J.A.R.V.I.S. does | Command |
-|---|---|---|
-| Run the neural diagnostic | A real end-to-end run on your most active project, stopping at the policy gate | `diagnostic` |
-| Review the uncommitted changes in the Roblox kit | Ten uncommitted files on main, reviewed | `review_changes` · roblox |
-| How should I commit the Roblox kit? | Explicit-path staging for the proxy and the Luau | `commit_plan` · roblox |
-| What's changed in the Roblox kit? | The same review, said casually | `review_changes` · roblox |
-| Check env drift in Cleo | Keys the overlay reads that .env.example omits | `env_drift` · cleo |
-| Run the Cleo typecheck | TypeScript check, behind your authorization | `run_tests` · cleo |
-| Apply the patch | Writes the latest drafted patch into its repo after you authorize it | `apply_patch` |
+| Second opinion: should the pilot be paid? | Pilot economics against the paid SKU date | `counsel` |
+| Gut check: should the pilot be ten clients or five? | Pilot size against the attorney calendar | `counsel` |
+| Should we ship the will templates before a Nevada attorney reviews them? | The legal memo says no; hear it said plainly | `counsel` |
+| Is it time to stop coding and sell? | The CRM is built; what is left is customers | `counsel` |
+| Should AIOS get a feature before LifeSwitch gets a customer? | The tool in service of the company, not the other way round | `counsel` |
 
 ## Memory & research
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
 | What do you remember about the kill criterion? | Hybrid BM25 + vector recall, source-verified | `memory_search` |
-| Recall the Reno launch order | The city order from the roadmap | `memory_search` |
-| Remember that the attorney pilot is paid | Files a dated note you can later forget | `remember` |
+| Recall the CRM AI provider decision | Ollama in development, Claude in production | `memory_search` |
+| Remember that the attorney pilot is paid | Files a dated note both founders can later forget | `remember` |
 | Forget that the attorney pilot is paid | Removes the note and every turn that repeated it | `forget` |
-| Research the Higgsfield media recipe | Model, grade and fallback from the GoMojo media skill | `research` |
-| Find the never-sell rules | What GoMojo will never do, cited | `research` |
-| Look up the quorum rule | Council integrity, cited by line | `research` |
-| Where did we decide the Everywhere tier gets disabled? | The launch commit and the roadmap line | `research` |
+| What did we decide about the CRM AI provider? | From the CRM state file, cited | `research` · lifeswitch |
+| Why did we decide the will ships first? | The 2026-09-15 decision, cited | `research` |
+| Look up the CAN-SPAM requirements | What cold email must carry, from the compliance notes | `research` |
+| Find the focus lock rules | One goal each, three tasks a day, cited | `research` |
 
-## Side projects
-
-| Say | What J.A.R.V.I.S. does | Command |
-|---|---|---|
-| Status on Cleo | Not under git: last touched, nothing else | `project_status` · cleo |
-| Status on LifeStyle | Branch and uncommitted work on the closet | `project_status` · lifestyle |
-| Status on the personal website | The IS101 rubric build | `project_status` · is101 |
-| Should Cleo get any time this week? | Side project versus December | `counsel` · cleo |
-| Talk me out of building LifeStyle features | A fourth product against three live ventures | `counsel` · lifestyle |
-| Should I put Cleo under git today? | Yes, and why it takes five minutes | `counsel` · cleo |
-| What's the fastest way to finish the IS101 rubric? | Time-box the grade | `ask` · is101 |
-
-## AIOS & control
+## Control
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
 | What can you do? | Capabilities card and every command | `help` |
-| What can I ask about GoMojo? | This playbook, filtered to one company | `playbook` · gomojo |
 | Show me the playbook | Every tailored prompt on the panel | `playbook` |
-| Status on AIOS | This build, like any other project | `project_status` · aios |
+| Run the neural diagnostic | A real end-to-end run on LifeSwitch, stopping at the policy gate (on the Mac) | `diagnostic` |
 | Engage the kill switch | Aborts running work, voids approvals, blocks execution | `kill` |
 | Release the kill switch | Releases the switch and resumes execution | `kill` |
 | Authorize | Approves the single pending card, bound to its argument hash | `approve` |

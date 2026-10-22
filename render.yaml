@@ -1,0 +1,60 @@
+# LifeSwitch HQ: the founders' AIOS (J.A.R.V.I.S.) on Render.
+# Render ▸ New ▸ Blueprint ▸ pick this repository. Values marked `sync: false` are asked for
+# once in the dashboard and never live in git. Full steps: aios-claude/docs/HQ-DEPLOY.md.
+services:
+  - type: web
+    name: lifeswitch-hq
+    runtime: node
+    # Free spins down after 15 idle minutes (the first visit then takes about a minute);
+    # state survives because it is backed up to MongoDB. Upgrade to starter for always-on.
+    plan: free
+    rootDir: aios-claude
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:hosted
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # Whisper is off here; without this, npm ci on Linux downloads hundreds of MB of CUDA binaries.
+      - key: ONNXRUNTIME_NODE_INSTALL_CUDA
+        value: skip
+      # Hosted mode: sign-in, no shell, LifeSwitch read through GitHub.
+      - key: AIOS_HOSTED
+        value: "1"
+      - key: AIOS_SESSION_SECRET
+        generateValue: true
+      # Each founder's access code (10+ characters). Delete one to revoke that founder.
+      - key: AIOS_ACCESS_ROMAN
+        sync: false
+      - key: AIOS_ACCESS_JANSEN
+        sync: false
+      # Durable state on a server without a disk: a database user limited to lifeswitch_hq.
+      - key: AIOS_MONGODB_URI
+        sync: false
+      - key: AIOS_MONGODB_DB
+        value: lifeswitch_hq
+      - key: AIOS_DATA_DIR
+        value: /tmp/aios
+      # Read-only fine-grained token for heuser-web/LifeSwitch (Contents, Metadata, Pull requests).
+      - key: GITHUB_TOKEN
+        sync: false
+      # One founder's private sales link: CRM ▸ Settings ▸ Team ▸ Sales link.
+      - key: LIFESWITCH_SALES_FEED_URL
+        sync: false
+      # J.A.R.V.I.S.'s brain on a server is Claude (no Ollama here), capped per day.
+      - key: AIOS_CLOUD_PROVIDER
+        value: anthropic
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AIOS_ANTHROPIC_MODEL
+        value: claude-opus-5-5
+      - key: AIOS_SESSION_BUDGET_USD
+        value: "3"
+      - key: AIOS_BUDGET_PERIOD
+        value: day
+      # No local models here: keyword + hashed-vector memory, the browser's speech recognition.
+      - key: AIOS_EMBED_MODEL
+        value: "off"
+      - key: AIOS_WHISPER
+        value: "off"

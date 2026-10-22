@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RoutePreference } from '@aios/agents/events';
 import { compactNumber, formatUsd } from '@/lib/jarvis/format';
-import { deriveSystemState, setFocusedProject, setMode, updateSettings, useJarvisStore } from '@/lib/jarvis/store';
-import { Cpu, LayoutDashboard, Orbit, Power, Settings2 } from './icons';
+import { deriveSystemState, setFocusedProject, setMode, unreadTeam, updateSettings, useJarvisStore } from '@/lib/jarvis/store';
+import { Cpu, LayoutDashboard, LogOut, Orbit, Power, Settings2 } from './icons';
 import { Kbd, useController, useRenderCount } from './ui';
 import { Waveform } from './Waveform';
 
@@ -102,6 +102,35 @@ function CostTicker() {
   );
 }
 
+/** The team and who is on: one click opens the founders' board; hosted, it also signs out. */
+function TeamChip() {
+  const controller = useController();
+  const team = useJarvisStore((s) => s.team);
+  const hosted = useJarvisStore((s) => s.hosted);
+  const unread = useJarvisStore((s) => unreadTeam(s).length);
+  if (!team) return null;
+  const me = team.members.find((m) => m.id === team.me);
+  const mates = team.members.filter((m) => m.id !== team.me);
+  return (
+    <div className="team-chip">
+      <button type="button" className="team-chip-main" onClick={() => useJarvisStore.setState({ leftTab: 'team', mode: 'hud' })} title="Open the founders’ board">
+        <span className="team-chip-name">{team.name}</span>
+        {mates.map((m) => (
+          <span key={m.id} className={`team-chip-mate${team.online.includes(m.id) ? ' is-online' : ''}`} title={team.online.includes(m.id) ? `${m.name} is online` : `${m.name} is away`}>
+            {m.name}
+          </span>
+        ))}
+        {unread > 0 && <span className="tab-badge" aria-label={`${unread} unread`}>{unread}</span>}
+      </button>
+      {hosted && (
+        <button type="button" className="icon-button" aria-label={`Sign out${me ? ` ${me.name}` : ''}`} title={`Signed in as ${me?.name ?? 'a founder'} · sign out`} onClick={() => void controller?.signOut()}>
+          <LogOut size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function TopBar() {
   useRenderCount('TopBar');
   const controller = useController();
@@ -130,6 +159,7 @@ export function TopBar() {
       </div>
       <div className={`topbar-state tone-${tone}`} aria-live="polite">{label}</div>
       <div className="topbar-right">
+        <TeamChip />
         <FocusChip />
         <RouterBadge />
         <CostTicker />

@@ -4012,3 +4012,573 @@ button:disabled {
   color: var(--crimson);
   font-weight: 700;
 }
+
+/* ── LifeSwitch HQ: the founders' board, the team chip, sign-in ───────────────
+   Brass is LifeSwitch's accent (aios.config.json); the HUD's cyan stays the system colour. */
+
+:root {
+  --brass: #d9be79;
+  --brass-soft: rgba(217, 190, 121, 0.14);
+  --forest: #236149;
+}
+
+.tab-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--brass);
+  color: #1a1408;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.team {
+  display: grid;
+  gap: 10px;
+}
+
+.team-roster {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.team-roster .icon-button {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+}
+
+.team-member {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.team-member.is-online {
+  color: var(--text);
+}
+
+.team-member small {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--faint);
+  text-transform: uppercase;
+}
+
+.team-asks {
+  border: 1px solid rgba(217, 190, 121, 0.32);
+  background: var(--brass-soft);
+  border-radius: var(--radius);
+  padding: 2px 10px 8px;
+}
+
+.team-asks .subhead {
+  color: var(--brass);
+  margin-top: 8px;
+}
+
+.team-asks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.team-asks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.team-ask-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.team-thread {
+  list-style: none;
+  margin: 0;
+  padding: 0 2px 0 0;
+  display: grid;
+  gap: 6px;
+  max-height: min(46vh, 460px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.team-msg {
+  position: relative;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.team-msg.is-mine {
+  background: rgba(0, 240, 255, 0.045);
+}
+
+.team-msg.kind-ask {
+  border-color: rgba(217, 190, 121, 0.38);
+}
+
+.team-msg.kind-decision {
+  border-color: rgba(52, 211, 153, 0.36);
+}
+
+.team-msg.is-done {
+  opacity: 0.62;
+}
+
+.team-new {
+  margin: -2px 0 8px;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--brass);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-new::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(217, 190, 121, 0.4);
+}
+
+.team-msg-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-2);
+  min-width: 0;
+}
+
+.team-msg-head time {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.team-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brass) 22%, transparent);
+  color: var(--brass);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.team-msg.is-mine .team-avatar {
+  background: rgba(0, 240, 255, 0.14);
+  color: var(--cyan);
+}
+
+.team-from {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.team-to,
+.team-via {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.chip-ask {
+  border-color: rgba(217, 190, 121, 0.5);
+  color: var(--brass);
+}
+
+.chip-decision {
+  border-color: rgba(52, 211, 153, 0.45);
+  color: var(--ok);
+}
+
+.team-text {
+  margin: 5px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.team-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(217, 190, 121, 0.4);
+  font-size: 11px;
+  color: var(--brass);
+  white-space: nowrap;
+}
+
+.team-asks .team-done {
+  margin-top: 0;
+}
+
+.team-done:hover {
+  background: var(--brass-soft);
+}
+
+.team-compose {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.team-compose-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.team-compose-row [role='radio'] {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+
+.team-compose-row [role='radio'].is-on {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: rgba(0, 240, 255, 0.08);
+}
+
+.team-compose select {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 11px;
+}
+
+.team-compose textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.45;
+  outline: none;
+}
+
+.team-compose textarea:focus {
+  border-color: var(--line-strong);
+}
+
+.team-send {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  border-radius: 8px;
+  color: #02070b;
+  background: var(--brass);
+}
+
+.team-send:disabled {
+  background: rgba(217, 190, 121, 0.3);
+}
+
+.team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.team-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 190, 121, 0.45);
+  background: var(--brass-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.team-chip-name {
+  font-weight: 700;
+  color: var(--brass);
+}
+
+.team-chip-mate {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+
+.team-chip-mate::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #475569;
+}
+
+.team-chip-mate.is-online {
+  color: var(--text);
+}
+
+.team-chip-mate.is-online::before {
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+
+/* Six tabs in a narrow wing: inactive tabs show their icon only until the wing has room. */
+@media (max-width: 1500px) {
+  .wing-left .tabs button:not(.is-on) {
+    font-size: 0;
+    gap: 0;
+  }
+  .wing-left .tabs button:not(.is-on) .tab-badge {
+    font-size: 9.5px;
+    margin-left: 3px;
+  }
+}
+
+/* The team chip shares the top bar with the waveform: its source label yields first. */
+.has-team .waveform-label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 1500px) {
+  .has-team .waveform-label {
+    display: none;
+  }
+}
+
+@media (max-width: 1280px) {
+  .team-chip-name {
+    display: none;
+  }
+}
+
+/* sign-in */
+
+.login {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  overflow: auto;
+}
+
+body:has(.login) {
+  overflow: auto;
+}
+
+.login-card {
+  width: min(420px, 100%);
+  display: grid;
+  gap: 14px;
+  padding: 28px 26px 22px;
+  border-radius: 14px;
+  border: 1px solid rgba(217, 190, 121, 0.3);
+  background: var(--glass-strong);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(217, 190, 121, 0.12);
+}
+
+.login-eyebrow {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--brass);
+}
+
+.login-card h1 {
+  margin: -6px 0 0;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.login-lede {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.login-who {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.login-who legend {
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.login-who label {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.3);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.login-who label.is-on {
+  border-color: var(--brass);
+  background: var(--brass-soft);
+  color: var(--brass);
+}
+
+.login-who input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.login-who label:has(input:focus-visible) {
+  outline: 1.5px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.login-code {
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.login-code input {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  outline: none;
+}
+
+.login-code input:focus {
+  border-color: var(--brass);
+}
+
+.login-go {
+  height: 44px;
+  border-radius: 9px;
+  background: var(--brass);
+  color: #1a1408;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.login-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  background: var(--crimson-deep);
+  color: #fecdd3;
+  font-size: 12px;
+}
+
+.login-foot {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* A Mac linked to the hosted HQ says so on its board. */
+.team-link {
+  margin: -4px 0 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--ok);
+}
+
+.team-link.is-down {
+  color: var(--warn);
+}
+
+/* On a phone the founders' board comes first: it is why Jansen opened the HQ. */
+@media (max-width: 920px) {
+  .has-team .hud {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 210px;
+  }
+  .has-team .wing-left {
+    order: -1;
+  }
+  .has-team .brain-layer {
+    height: 44vh;
+    min-height: 280px;
+    margin-top: 12px;
+  }
+  .has-team .lobe-legend {
+    display: none;
+  }
+  .has-team .team-thread {
+    max-height: none;
+  }
+  /* The board sits where the hint used to float: put the hint just above the dock instead. */
+  .has-team .engage-hint {
+    top: auto;
+    bottom: 150px;
+    background: rgba(2, 7, 11, 0.92);
+  }
+}

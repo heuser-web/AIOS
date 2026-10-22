@@ -6,13 +6,15 @@ import type { Deadline, ProjectSnapshot, ServiceHealth } from './schemas';
  * read: no extra git calls, no test runs. Isomorphic.
  */
 export function projectBlockers(
-  project: Pick<ProjectSnapshot, 'id' | 'exists' | 'git' | 'planning'>,
+  project: Pick<ProjectSnapshot, 'id' | 'exists' | 'git' | 'planning'> & { github?: ProjectSnapshot['github'] },
   services: readonly ServiceHealth[],
   deadlines: readonly Deadline[],
 ): string[] {
-  if (!project.exists) return ['path not found'];
+  const remote = project.github ?? null;
+  if (!project.exists && !remote) return ['path not found'];
   const out: string[] = [];
-  if (!project.git) out.push('not under git');
+  if (remote && !remote.ok) out.push(remote.detail ?? 'GitHub unreadable');
+  else if (!project.git) out.push('not under git');
   else if (project.git.counts.conflicted > 0) out.push(`${project.git.counts.conflicted} merge conflict${project.git.counts.conflicted === 1 ? '' : 's'}`);
   for (const s of services) if (s.project === project.id && s.alertOnDown && !s.ok) out.push(`${s.name} down`);
   const soon = deadlines

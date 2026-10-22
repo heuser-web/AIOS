@@ -1,9 +1,10 @@
 import { PushEventSchema, type ApprovalCard, type Artifact, type BrainEvent, type CommandSource, type Lobe, type PushEvent, type Step } from '@aios/agents/events';
+import type { TeamKind } from '@aios/agents/team';
 import type { PortfolioSnapshot } from '@aios/portfolio/schemas';
 import { isApprovalUtterance, isDenialUtterance, normalizeUtterance } from '@aios/agents/intents';
 import { AiosApi } from './api';
 import { BOOT_TIMING } from './boot';
-import { fireBeams, fireLobe, getJarvis, pushRoute, pushToast, setJarvis, updateSettings, type ListenPhase as JarvisListenPhase, type RunTrace } from './store';
+import { fireBeams, fireLobe, getJarvis, pushRoute, pushToast, setJarvis, updateSettings, upsertTeamMessage, type ListenPhase as JarvisListenPhase, type RunTrace } from './store';
 import { RealtimeVoice, TIMING, VoiceEngine, type ListenMode } from './voice-engine';
 
 const MAX_RUNS = 14;
@@ -15,7 +16,15 @@ const LONG_NOTICE_MS = 11_000;
 function greeting(callsign: string): string {
   const hour = new Date().getHours();
   const part = hour < 5 ? 'Working late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const team = getJarvis().team;
+  if (team) return `${part}, ${callsign}. ${team.name} is online — say “brief me”, or “any messages?”.`;
   return `${part}, ${callsign}. J.A.R.V.I.S. is online — say “brief me”, or run the neural diagnostic.`;
+}
+
+/** A message as J.A.R.V.I.S. reads it out when it arrives: "Jansen asks: send the pilot terms." */
+function spokenPost(name: string, kind: TeamKind, text: string): string {
+  const first = (text.split(/(?<=[.!?])\s+/)[0] ?? text).slice(0, 160);
+  return `${name}${kind === 'ask' ? ' asks' : kind === 'decision' ? ' logged a decision' : ' says'}: ${first}`;
 }
 
 /**
@@ -36,9 +45,11 @@ export class JarvisController {
   private noticeTimer: number | null = null;
   /** When the mic button / Space went down (null when not held). */
   private pressAt: number | null = null;
+  /** The last presence push: it can arrive before the board has loaded. */
+  private online: string[] | null = null;
 
-  constructor(token: string) {
-    this.api = new AiosApi(token);
+  constructor(token: string, hosted = false) {
+    this.api = new AiosApi(token, hosted);
     this.voice = new VoiceEngine(
       this.api,
       {
@@ -96,7 +107,7 @@ export class JarvisController {
       mic: support.microphone ? 'unknown' : 'unsupported',
     }));
     this.connectEvents();
-    await Promise.allSettled([this.refreshStatus(), this.refreshPortfolio(), this.loadTts(), this.loadStt()]);
+    await Promise.allSettled([this.refreshStatus(), this.refreshPortfolio(), this.refreshTeam(), this.loadTts(), this.loadStt()]);
     this.statusTimer = window.setInterval(() => void this.refreshStatus(), 20_000);
   }
 
@@ -138,7 +149,10 @@ export class JarvisController {
     try {
       const status = await this.api.status();
       const state = getJarvis();
+      // Presence that lapses (a linked Mac going quiet) arrives with status, not as a push.
+      if (status.team && state.team && status.team.online.join() !== state.team.online.join()) this.online = status.team.online;
       setJarvis({
+        ...(status.team && state.team ? { team: { ...state.team, online: status.team.online } } : {}),
         status,
         killSwitch: { engaged: status.killSwitch.engaged, reason: status.killSwitch.reason },
         modelRoute: state.modelRoute ?? status.router.defaultRoute,
@@ -147,6 +161,49 @@ export class JarvisController {
     } catch {
       setJarvis({ connection: 'offline' });
     }
+  }
+
+  /** The founders' board. Without a team the Team tab disappears and Apps leads. */
+  async refreshTeam(): Promise<void> {
+    try {
+      const loaded = await this.api.team();
+      const team = loaded && this.online ? { ...loaded, online: this.online } : loaded;
+      setJarvis((s) => ({ team, ...(team ? {} : s.leftTab === 'team' ? { leftTab: 'apps' } : {}) }));
+    } catch {
+      // keep the previous board
+    }
+  }
+
+  async postTeam(text: string, kind: TeamKind, to?: string): Promise<boolean> {
+    try {
+      upsertTeamMessage(await this.api.teamPost(text, kind, to));
+      return true;
+    } catch (error) {
+      pushToast({ text: error instanceof Error ? error.message : 'Not posted', severity: 'warn' });
+      return false;
+    }
+  }
+
+  async setAskDone(id: string, done: boolean): Promise<void> {
+    try {
+      upsertTeamMessage(await this.api.teamDone(id, done));
+    } catch (error) {
+      pushToast({ text: error instanceof Error ? error.message : 'Could not update the ask', severity: 'warn' });
+    }
+  }
+
+  /** Called while the board is on screen: everything shown counts as read. */
+  async markTeamRead(): Promise<void> {
+    const team = getJarvis().team;
+    const last = team?.messages[team.messages.length - 1];
+    if (!team || !last || last.at <= team.lastRead) return;
+    setJarvis((s) => (s.team ? { team: { ...s.team, lastRead: last.at } } : {}));
+    await this.api.teamRead(last.at).catch(() => undefined);
+  }
+
+  async signOut(): Promise<void> {
+    await this.api.logout();
+    window.location.assign('/login');
   }
 
   async refreshPortfolio(force = false): Promise<void> {
@@ -487,6 +544,24 @@ export class JarvisController {
         break;
       case 'approvals':
         setJarvis((s) => ({ pendingApprovals: liveApprovals(event.pending) }));
+        break;
+      case 'team': {
+        upsertTeamMessage(event.message);
+        const team = getJarvis().team;
+        if (event.change !== 'posted' || !team || event.message.from === team.me) break;
+        // A co-founder's post reaches you like any proactive interrupt: a chime, a toast, and J.A.R.V.I.S. reading it.
+        const name = team.members.find((m) => m.id === event.message.from)?.name ?? event.message.from;
+        const text = spokenPost(name, event.message.kind, event.message.text);
+        fireLobe('operations', 1);
+        pushToast({ id: event.message.id, text, severity: event.message.kind === 'ask' ? 'warn' : 'info', lobe: 'operations' });
+        const settings = getJarvis().settings;
+        this.voice.chime('interrupt');
+        if (settings.proactiveVoice && settings.voiceOutput && !this.voice.isSpeaking && !this.voice.utteranceMode) void this.voice.speak(text);
+        break;
+      }
+      case 'presence':
+        this.online = event.online;
+        setJarvis((s) => (s.team ? { team: { ...s.team, online: event.online } } : {}));
         break;
       case 'heartbeat':
         break;

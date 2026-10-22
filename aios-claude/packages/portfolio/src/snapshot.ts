@@ -4,11 +4,15 @@ import { projectBlockers } from './blockers';
 import { cursorAgentStats, cursorUserDir, listCursorWorkspaces } from './cursor';
 import type { FeedService } from './feeds';
 import { readProjectText } from './files';
-import { gitSnapshot } from './git';
+import { emptyCounts, gitSnapshot } from './git';
+import type { GithubMirror, MirroredFile } from './github';
 import { expandHome, tildify } from './paths';
 import { daysUntil, parsePlanningState } from './planning';
-import type { AiosConfig, Deadline, FeedsSnapshot, InvestorSnapshot, PlanningSnapshot, PortfolioSnapshot, ProjectConfig, ProjectSnapshot, SalesSnapshot, ServiceHealth } from './schemas';
+import type { AiosConfig, Deadline, FeedsSnapshot, GitSnapshot, GithubSnapshot, InvestorSnapshot, PlanningSnapshot, PortfolioSnapshot, ProjectConfig, ProjectSnapshot, SalesSnapshot, ServiceHealth } from './schemas';
 import { checkService } from './services';
+
+/** A loopback health URL means "on the owner's Mac": meaningless on a hosted server. */
+const LOOPBACK_URL = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\//i;
 
 export interface PortfolioOptions {
   claudeHome?: string;
@@ -17,6 +21,12 @@ export interface PortfolioOptions {
   cursorUserDir?: string;
   /** Live investing and sales numbers; omitted, the snapshot reports both as not configured. */
   feeds?: FeedService;
+  /** Reads projects that are not on this machine (those with `github` in the config). */
+  mirror?: GithubMirror;
+  /** How old a mirror read may be before a snapshot fetches again (default 5 minutes). */
+  mirrorMaxAgeMs?: number;
+  /** Hosted: skip services on loopback addresses (they live on the owner's Mac). */
+  remoteOnly?: boolean;
   cacheMs?: number;
   now?: () => number;
 }
@@ -60,10 +70,19 @@ export class PortfolioService {
 
   /** Matches spoken or typed names: "life switch", "gomojo", "the roblox kit". */
   findProject(text: string): ProjectConfig | undefined {
+    return this.match(text, this.projects);
+  }
+
+  /** An archived project the text names, so J.A.R.V.I.S. can say it is parked instead of guessing. */
+  findArchived(text: string): ProjectConfig | undefined {
+    return this.match(text, this.config.projects.filter((p) => p.archived));
+  }
+
+  private match(text: string, projects: readonly ProjectConfig[]): ProjectConfig | undefined {
     const haystack = ` ${normalize(text)} `;
     const squashed = haystack.replace(/\s+/g, '');
     let best: { project: ProjectConfig; length: number } | undefined;
-    for (const project of this.projects) {
+    for (const project of projects) {
       for (const name of [project.name, project.id, ...project.aliases]) {
         const needle = normalize(name);
         if (!needle) continue;
@@ -86,13 +105,44 @@ export class PortfolioService {
   }
 
   async services(): Promise<ServiceHealth[]> {
-    return Promise.all(this.config.services.map((service) => checkService(service)));
+    const services = this.options.remoteOnly ? this.config.services.filter((s) => !LOOPBACK_URL.test(s.url)) : this.config.services;
+    return Promise.all(services.map((service) => checkService(service)));
+  }
+
+  /** A project file from disk, or from the GitHub mirror when the project is not on this machine. */
+  readText(project: ProjectConfig, rel: string, maxBytes?: number): { text: string; path: string; mtimeMs: number } | null {
+    const root = this.root(project);
+    if (existsSync(root)) return readProjectText(root, rel, maxBytes);
+    const mirrored: MirroredFile | null = this.options.mirror?.read(project.id, rel) ?? null;
+    if (!mirrored) return null;
+    return maxBytes && mirrored.text.length > maxBytes ? { ...mirrored, text: mirrored.text.slice(0, maxBytes) } : mirrored;
+  }
+
+  /** Projects read through GitHub: configured with `github` and not on this machine. */
+  mirrored(): ProjectConfig[] {
+    if (!this.options.mirror) return [];
+    return this.projects.filter((p) => p.github && !existsSync(this.root(p)));
+  }
+
+  /** The last GitHub read of a project, or null when it is not mirrored. */
+  mirrorSnapshot(id: string): GithubSnapshot | null {
+    return this.options.mirror?.snapshot(id) ?? null;
+  }
+
+  /** Fetches every mirrored project again (docs, planning, commits, pull requests). */
+  async refreshMirror(force = false, signal?: AbortSignal): Promise<GithubSnapshot[]> {
+    const mirror = this.options.mirror;
+    if (!mirror) return [];
+    const maxAge = this.options.mirrorMaxAgeMs ?? 5 * 60_000;
+    const due = this.mirrored().filter((p) => force || mirror.age(p.id) > maxAge);
+    const out = await Promise.all(due.map((p) => mirror.refresh(p, p.github as NonNullable<ProjectConfig['github']>, [...p.docs, ...p.planning], signal)));
+    if (out.length) this.cache = null;
+    return out;
   }
 
   planning(project: ProjectConfig): PlanningSnapshot[] {
-    const root = this.root(project);
     return project.planning.flatMap((rel) => {
-      const file = readProjectText(root, rel);
+      const file = this.readText(project, rel);
       return file ? [parsePlanningState(file.text, rel)] : [];
     });
   }
@@ -115,6 +165,7 @@ export class PortfolioService {
   }
 
   private async build(): Promise<PortfolioSnapshot> {
+    await this.refreshMirror().catch(() => []);
     const allowed = this.allowedRoots();
     const servicesPromise = this.services();
     const feedsPromise = this.feeds();
@@ -156,8 +207,9 @@ export class PortfolioService {
   private async projectSnapshot(project: ProjectConfig, allowed: string[], opened: Map<string, number | null>): Promise<ProjectSnapshot> {
     const root = this.root(project);
     const exists = existsSync(root);
-    const git = exists ? await gitSnapshot(root, allowed).catch(() => null) : null;
-    const planning = exists ? this.planning(project) : [];
+    const github = !exists && project.github ? this.options.mirror?.snapshot(project.id) ?? null : null;
+    const git = exists ? await gitSnapshot(root, allowed).catch(() => null) : github ? this.mirroredGit(project.id, github) : null;
+    const planning = exists || github ? this.planning(project) : [];
     const sessions = claudeSessionStats(root, this.options.claudeHome);
     const cursor = cursorAgentStats(root, this.options.cursorHome);
     const lastCursorAt = Math.max(cursor.lastSessionAt ?? 0, opened.get(root) ?? 0) || null;
@@ -165,7 +217,7 @@ export class PortfolioService {
       sessions.lastSessionAt,
       lastCursorAt,
       git?.lastCommit ? Date.parse(git.lastCommit.date) : null,
-      ...project.planning.map((rel) => readProjectText(root, rel, 1)?.mtimeMs ?? null),
+      ...(exists ? project.planning.map((rel) => readProjectText(root, rel, 1)?.mtimeMs ?? null) : []),
     ].filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
     const lastTouchedAt = touched.length ? Math.max(...touched) : null;
     return {
@@ -174,7 +226,7 @@ export class PortfolioService {
       tagline: project.tagline,
       accent: project.accent,
       stack: project.stack,
-      path: tildify(root),
+      path: github ? `github.com/${github.repo} (${github.branch})` : tildify(root),
       exists,
       git: git && git.isRepo ? git : null,
       planning,
@@ -192,6 +244,19 @@ export class PortfolioService {
       services: project.services,
       source: project.source,
       blockers: [],
+      github,
+    };
+  }
+
+  /** The branch as GitHub reports it, in the shape the rest of AIOS reads (no working tree, so nothing is dirty). */
+  private mirroredGit(projectId: string, github: GithubSnapshot): GitSnapshot | null {
+    if (!github.fetchedAt) return null;
+    const last = github.commits[0];
+    return {
+      isRepo: true, branch: github.branch, upstream: null, ahead: 0, behind: 0, dirty: 0, counts: emptyCounts(), files: [],
+      lastCommit: last ? { hash: last.sha, short: last.short, author: last.author, date: last.date, subject: last.subject } : null,
+      commits30d: this.options.mirror?.commits30d(projectId) ?? github.commits.length,
+      remote: `github.com/${github.repo}`,
     };
   }
 

@@ -30,8 +30,15 @@ export function getRuntime(): AiosRuntime {
   if (!holder.__aiosRuntime) {
     // AIOS_DATA_DIR keeps verification runs (npm run e2e) out of your real .aios state.
     const dataDir = process.env.AIOS_DATA_DIR;
-    holder.__aiosRuntime = createRuntime({ repoRoot: findRepoRoot(process.cwd()), ...(dataDir ? { dataDir } : {}) });
+    holder.__aiosRuntime = createRuntime({ repoRoot: findRepoRoot(process.cwd()), ...(dataDir ? { dataDir } : {}), hosted: process.env.AIOS_HOSTED === '1' });
     holder.__aiosRuntimeFactory = createRuntime;
   }
   return holder.__aiosRuntime;
+}
+
+/** The runtime once its first GitHub read is folded into memory (capped, so a slow GitHub never blocks a command). */
+export async function readyRuntime(maxWaitMs = 8_000): Promise<AiosRuntime> {
+  const aios = getRuntime();
+  await Promise.race([aios.ready, new Promise((resolve) => setTimeout(resolve, maxWaitMs))]);
+  return aios;
 }

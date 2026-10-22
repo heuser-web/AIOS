@@ -46,6 +46,53 @@ function positionsTable(inv: InvestorSnapshot): string {
   return [['Symbol', 'Value', 'Unrealized', 'Unrealized %', 'Today %'], ...rows].map((r) => r.join('\t')).join('\n');
 }
 
+/** Enhanced investor position summary for detailed brief information */
+export function investorPositionSummary(inv: InvestorSnapshot): string {
+  if (!inv.ok || inv.positions.length === 0) return '';
+  
+  // Calculate total portfolio value
+  const totalValue = inv.positions.reduce((sum, pos) => sum + pos.marketValue, 0);
+  
+  // Find top performing positions (by unrealized P&L)
+  const topGainers = [...inv.positions]
+    .filter(pos => pos.unrealizedPl > 0)
+    .sort((a, b) => b.unrealizedPl - a.unrealizedPl)
+    .slice(0, 3);
+  
+  const topLosers = [...inv.positions]
+    .filter(pos => pos.unrealizedPl < 0)
+    .sort((a, b) => a.unrealizedPl - b.unrealizedPl)
+    .slice(0, 3);
+  
+  // Calculate position concentrations
+  const topPositions = [...inv.positions]
+    .sort((a, b) => b.marketValue - a.marketValue)
+    .slice(0, 5);
+  
+  const concentration = topPositions.reduce((sum, pos) => sum + (pos.marketValue / totalValue), 0);
+  
+  let summary = `Portfolio breakdown: ${topPositions.length} positions, `;
+  if (concentration > 0.7) {
+    summary += `high concentration (${(concentration * 100).toFixed(0)}% in top 5), `;
+  } else if (concentration > 0.5) {
+    summary += `moderate concentration (${(concentration * 100).toFixed(0)}% in top 5), `;
+  } else {
+    summary += `well diversified (${(concentration * 100).toFixed(0)}% in top 5), `;
+  }
+  
+  if (topGainers.length > 0) {
+    const gainers = topGainers.map(g => `${g.symbol} (+${money(g.unrealizedPl)})`).join(', ');
+    summary += `top gainers: ${gainers}. `;
+  }
+  
+  if (topLosers.length > 0) {
+    const losers = topLosers.map(l => `${l.symbol} (${money(l.unrealizedPl)})`).join(', ');
+    summary += `top losers: ${losers}. `;
+  }
+  
+  return summary;
+}
+
 export async function investing(env: RunEnv): Promise<void> {
   const { scope, callsign, portfolio } = env;
   scope.route('orchestrator', 'operations');

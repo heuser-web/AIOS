@@ -103,6 +103,8 @@ export function CommandDock() {
   const transcribing = useJarvisStore((s) => s.listen.phase === 'transcribing');
   const available = useJarvisStore(canListen);
   const continuous = useJarvisStore((s) => s.settings.continuous);
+  const hosted = useJarvisStore((s) => s.hosted);
+  const teamName = useJarvisStore((s) => s.team?.name ?? null);
   const voiceOutput = useJarvisStore((s) => s.settings.voiceOutput);
   const mic = useJarvisStore((s) => s.mic);
   const busy = useJarvisStore((s) => s.runtimeState !== 'IDLE');
@@ -189,11 +191,20 @@ export function CommandDock() {
         <button type="button" className="palette-trigger" onClick={() => useJarvisStore.setState({ paletteOpen: true })} aria-label="Open command palette">
           <Command size={13} aria-hidden /> <Kbd>⌘K</Kbd>
         </button>
-        <button type="button" className="diagnostic" disabled={busy || kill} onClick={() => void controller?.submit('Run the neural diagnostic', 'demo')} title={subject ? `Full real run on ${subject}: plan → recall → research → code → policy gate → tests` : 'Full end-to-end run'}>
-          <BrainCircuit size={15} aria-hidden />
-          <span>Run neural diagnostic</span>
-          {subject && <small>{subject}</small>}
-        </button>
+        {hosted ? (
+          // No checkout on the hosted HQ: the one-tap action is the brief, not the diagnostic.
+          <button type="button" className="diagnostic" disabled={busy || kill} onClick={() => void controller?.submit('Brief me', 'palette')} title="Kill-criterion count, your co-founder's messages, then leads or code">
+            <BrainCircuit size={15} aria-hidden />
+            <span>Brief me</span>
+            {teamName && <small>{teamName}</small>}
+          </button>
+        ) : (
+          <button type="button" className="diagnostic" disabled={busy || kill} onClick={() => void controller?.submit('Run the neural diagnostic', 'demo')} title={subject ? `Full real run on ${subject}: plan → recall → research → code → policy gate → tests` : 'Full end-to-end run'}>
+            <BrainCircuit size={15} aria-hidden />
+            <span>Run neural diagnostic</span>
+            {subject && <small>{subject}</small>}
+          </button>
+        )}
       </form>
     </div>
   );

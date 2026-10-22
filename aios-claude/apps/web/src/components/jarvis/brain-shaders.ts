@@ -518,13 +518,17 @@ export const SURFACE_FRAGMENT = /* glsl */ `
     color += lobe * flow * 0.95;
     color += lobe * fresnel * (0.75 + 0.7 * vAct + uAudioBass * 0.5 * speaking);
     color += lobe * vAct * gyrus * 0.45;
+    // Hot ridgelines: only the sharpest crests of the generated cortex catch the light, and a slow scan band rides them.
+    float crest = smoothstep(0.5, 0.95, vFold);
+    float band = pow(max(0.0, sin(vPos.y * 5.0 - uTime * 0.7 * uMotion)), 14.0);
+    color += mix(lobe, vec3(0.75, 0.98, 1.0), 0.45) * crest * (0.22 + 0.5 * band + 0.35 * vAct);
     color += burstColor * 0.8;
     color += vec3(0.0, 0.75, 0.95) * (sweep * 0.8 + grid);
     color = mix(color, vec3(0.957, 0.247, 0.369), uAlert * (0.55 + 0.2 * sin(uTime * 3.4)));
     color = mix(color, vec3(0.3, 0.1, 0.12), uKill * 0.85);
 
     float skin = (0.03 + 0.12 * gyrus) * (0.55 + 0.45 * ndv);
-    float alpha = skin + fresnel * 0.3 + flow * 0.2 + burst * 0.28 + sweep * 0.28 + grid + vAct * 0.09 + uAudioBass * 0.1 * speaking;
+    float alpha = skin + crest * (0.05 + 0.16 * band) + fresnel * 0.3 + flow * 0.2 + burst * 0.28 + sweep * 0.28 + grid + vAct * 0.09 + uAudioBass * 0.1 * speaking;
     alpha *= (1.0 - uKill * 0.5) * vLanded;
     gl_FragColor = vec4(color * (1.0 + burst * 0.3), alpha);
   }

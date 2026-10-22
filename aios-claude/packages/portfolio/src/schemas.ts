@@ -4,6 +4,13 @@ import { z } from 'zod';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
 
+/** Where a hosted AIOS (no checkout on disk) reads the project: docs, planning, commits and pull requests. */
+export const GithubSourceSchema = z.object({
+  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'expected owner/name'),
+  branch: z.string().min(1).default('main'),
+});
+export type GithubSource = z.infer<typeof GithubSourceSchema>;
+
 export const ProjectConfigSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string().min(1).max(60),
@@ -25,8 +32,37 @@ export const ProjectConfigSchema = z.object({
   archived: z.boolean().default(false),
   /** Pinned projects rank first (1 = topmost) regardless of activity score. */
   pin: z.number().int().positive().optional(),
+  /** Read through the GitHub API when `path` is not on this machine (the hosted team build). */
+  github: GithubSourceSchema.optional(),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
+
+export const TeamMemberSchema = z.object({
+  id: z.string().regex(/^[a-z0-9-]+$/),
+  /** Spoken first name: "Jansen". */
+  name: z.string().min(1).max(40),
+  fullName: z.string().max(80).optional(),
+  /** How J.A.R.V.I.S. addresses this member by default (each can change it in Settings). */
+  callsign: z.string().min(1).max(24),
+  role: z.string().max(60).default('Co-founder'),
+  /** Other ways the name is said or misheard ("jensen"). */
+  aliases: z.array(z.string()).default([]),
+});
+export type TeamMember = z.infer<typeof TeamMemberSchema>;
+
+/**
+ * The founders who share this AIOS. Locally it is the owner's Mac (`local` names who that is);
+ * hosted, each member signs in with their own access code and gets their own J.A.R.V.I.S.
+ */
+export const TeamConfigSchema = z.object({
+  name: z.string().min(1).max(60),
+  /** The one venture this team runs; its dossier, rules and dates frame every answer. */
+  venture: z.string(),
+  members: z.array(TeamMemberSchema).min(1),
+  /** The member a loopback session acts as. */
+  local: z.string().optional(),
+});
+export type TeamConfig = z.infer<typeof TeamConfigSchema>;
 
 export const ServiceConfigSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/),
@@ -80,6 +116,7 @@ export const AiosConfigSchema = z.object({
   deadlines: z.array(DeadlineConfigSchema).default([]),
   discovery: DiscoveryConfigSchema.default({}),
   feeds: z.object({ investing: InvestingFeedConfigSchema.optional(), sales: SalesFeedConfigSchema.optional() }).default({}),
+  team: TeamConfigSchema.optional(),
 });
 export type AiosConfig = z.infer<typeof AiosConfigSchema>;
 
@@ -130,6 +167,35 @@ export const PlanningSnapshotSchema = z.object({
 });
 export type PlanningSnapshot = z.infer<typeof PlanningSnapshotSchema>;
 
+export const GithubCommitSchema = z.object({ sha: z.string(), short: z.string(), author: z.string(), date: z.string(), subject: z.string() });
+export type GithubCommit = z.infer<typeof GithubCommitSchema>;
+
+export const GithubPullSchema = z.object({
+  number: z.number(),
+  title: z.string(),
+  author: z.string(),
+  branch: z.string(),
+  draft: z.boolean(),
+  updatedAt: z.string(),
+  url: z.string(),
+});
+export type GithubPull = z.infer<typeof GithubPullSchema>;
+
+/** The project as GitHub sees it: what a hosted AIOS knows instead of a working tree. */
+export const GithubSnapshotSchema = z.object({
+  repo: z.string(),
+  branch: z.string(),
+  ok: z.boolean(),
+  /** Why the last read failed, in words fit to speak. */
+  detail: z.string().optional(),
+  fetchedAt: z.number().nullable(),
+  /** Newest first, at most 30. */
+  commits: z.array(GithubCommitSchema),
+  pulls: z.array(GithubPullSchema),
+  files: z.number(),
+});
+export type GithubSnapshot = z.infer<typeof GithubSnapshotSchema>;
+
 export const ActivitySchema = z.object({
   claudeSessions: z.number(),
   lastSessionAt: z.number().nullable(),
@@ -160,6 +226,8 @@ export const ProjectSnapshotSchema = z.object({
   source: z.enum(['config', 'cursor']).default('config'),
   /** Facts that put this project ahead of the rest (see blockers.ts); empty when nothing needs the owner. */
   blockers: z.array(z.string()).default([]),
+  /** Present when the project is read through GitHub (no checkout on this machine). */
+  github: GithubSnapshotSchema.nullable().default(null),
 });
 export type ProjectSnapshot = z.infer<typeof ProjectSnapshotSchema>;
 

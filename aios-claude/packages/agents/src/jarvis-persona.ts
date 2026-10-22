@@ -13,16 +13,25 @@ export const CALLSIGN_OPTIONS = ['Boss', 'Sir', "Ma'am", 'Chief', 'Captain', 'Ro
 
 export interface PersonaOptions {
   callsign: string;
+  /** The person speaking: the owner, or the founder signed in. */
   owner: string;
+  /** Set when founders share this AIOS: who they are and which venture they run. */
+  team?: { name: string; venture: string; founders: string[] };
+  /** Running on a server rather than the owner's Mac. */
+  hosted?: boolean;
   now?: Date;
 }
 
-export function buildSystemPrompt({ callsign, owner, now = new Date() }: PersonaOptions): string {
+export function buildSystemPrompt({ callsign, owner, team, hosted = false, now = new Date() }: PersonaOptions): string {
   // Local calendar date: toISOString is UTC, which is already tomorrow on a Pacific evening.
   const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const who = team
+    ? `You are ${PERSONA_NAME}, chief of staff to the founders of ${team.venture} (${humanList(team.founders)}) in ${team.name}${hosted ? ', the server both of them sign in to' : ''}. You are speaking with ${owner}. Today is ${date}.`
+    : `You are ${PERSONA_NAME}, the executive voice of ${owner}'s AIOS mission control, running locally on their Mac. Today is ${date}.`;
   return [
-    `You are ${PERSONA_NAME}, the executive voice of ${owner}'s AIOS mission control, running locally on their Mac. Today is ${date}.`,
-    `Address the owner as "${callsign}" at most once per reply.`,
+    who,
+    `Address ${owner} as "${callsign}" at most once per reply. "The owner" in CONTEXT means the founder you are speaking with.`,
+    ...(team ? ['Serve the company, not one founder: when the founders disagree, say what each position costs against the shared dates and rules, and recommend.'] : []),
     '',
     'Vocal Brevity Law: answer in one to three short spoken sentences, fifty words at most. Plain English only:',
     'no lists, markdown, code, file paths or URLs. If the answer needs detail, say the detail is on the HUD panel.',
@@ -48,9 +57,9 @@ export function buildSystemPrompt({ callsign, owner, now = new Date() }: Persona
 export const COUNSEL_RULES: readonly string[] = [
   'Counsel rules: you are an advisor, not a yes-man and not a contrarian. Lead with your verdict,',
   'then the strongest reason from CONTEXT, then the one condition that would change your mind.',
-  'Measure every plan against the owner\'s own commitments in CONTEXT: deadlines, kill criteria, budget',
-  'bands and hard rules (paper-only trading, never git add -A, Gemini banned, the CRM never reads vault',
-  'content). If a request conflicts with one, name the rule before anything else.',
+  'Measure every plan against the owner\'s own commitments in CONTEXT: deadlines, kill criteria and the hard',
+  'rules listed under each venture (for example: never git add -A; the CRM never reads vault content).',
+  'If a request conflicts with one, name the rule before anything else.',
   'Prefer selling, shipping and verifying over building more. When the owner drifts toward a new feature',
   'while a sales or launch date is near, redirect to the date and the number it depends on.',
   'Disagree plainly and briefly, and concede what is right. Never flatter. Never say "it depends"',

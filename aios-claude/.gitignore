@@ -19,3 +19,6 @@ artifacts/e2e/
 
 # Local Whisper model cache (downloaded once).
 .cache/
+
+# Two-founder HQ smoke test output.
+artifacts/hq-e2e/

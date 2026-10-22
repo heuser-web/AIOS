@@ -23,3 +23,6 @@ export { OllamaEmbedder, OllamaProvider } from './llm/ollama';
 export { AnthropicProvider } from './llm/anthropic';
 export { OpenAiProvider } from './llm/openai';
 export { docLabel, spokenDate, spokenLabel, nextStepOf } from './context';
+export * from './team';
+export { TeamStore, type TeamChange } from './team-store';
+export { LinkStateSchema, localTeamOps, TeamLink, type LinkState, type SharedNote, type TeamOps } from './team-link';

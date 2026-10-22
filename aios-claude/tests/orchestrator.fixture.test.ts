@@ -86,7 +86,7 @@ describe('orchestrator end to end (fixture project, no model online)', () => {
     runtime.gateway.killSwitch.engage('test');
     expect(said(await run('brief me'))).toMatch(/kill switch is engaged/);
     runtime.gateway.killSwitch.release();
-    expect(said(await run('brief me'))).toMatch(/Demo leads the board/);
+    expect(said(await run("brief me"))).toMatch(/Demo has no sales numbers or kill-criterion date on file/);
   }, 30_000);
 
   it('remembers notes and recalls them through hybrid retrieval', async () => {

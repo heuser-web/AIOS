@@ -1,6 +1,6 @@
 import { tildify } from '@aios/portfolio';
 import { tokenize, type MemoryHit } from '@aios/memory';
-import { docLabel, projectName, type RunEnv } from '../context';
+import { docLabel, personaFor, projectName, type RunEnv } from '../context';
 import { buildSystemPrompt, splitSentences } from '../jarvis-persona';
 import { retrieve } from './memory';
 
@@ -44,7 +44,7 @@ export async function research(env: RunEnv, query: string, project?: string): Pr
   const answer = await router.complete(
     'voice',
     [
-      { role: 'system', content: `${buildSystemPrompt({ callsign, owner: env.config.owner })}\nCite sources inline as [n] only in the written detail, never aloud.` },
+      { role: 'system', content: `${buildSystemPrompt(personaFor(env))}\nCite sources inline as [n] only in the written detail, never aloud.` },
       { role: 'user', content: `CONTEXT (numbered excerpts from the owner's files):\n${sources}\n\nQUESTION: ${query}\n\nAnswer in at most three spoken sentences, using only the excerpts.` },
     ],
     { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t) },

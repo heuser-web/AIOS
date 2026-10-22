@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MemoryTierSchema } from '@aios/memory/types';
 import { ApprovalCardSchema, LobeSchema, ModelRouteSchema, PolicyTierSchema } from './events';
+import { TeamMemberInfoSchema } from './team';
 
 /** /api/system response contract (isomorphic; validated by the HUD). */
 
@@ -47,5 +48,20 @@ export const SystemStatusSchema = z.object({
   tools: z.array(z.object({ name: z.string(), title: z.string(), description: z.string(), tier: PolicyTierSchema, risk: z.enum(['low', 'medium', 'high']) })),
   audit: z.array(z.object({ at: z.number(), runId: z.string(), tool: z.string(), tier: z.string(), event: z.string(), detail: z.string().optional(), argsPreview: z.string().optional() })),
   outbox: z.array(z.object({ id: z.string(), project: z.string(), title: z.string(), createdAt: z.number(), applied: z.boolean(), targets: z.array(z.string()) })),
+  /** The founders sharing this AIOS; null for a single-owner install. */
+  team: z
+    .object({
+      name: z.string(),
+      venture: z.string(),
+      hosted: z.boolean(),
+      me: z.string().nullable(),
+      members: z.array(TeamMemberInfoSchema),
+      online: z.array(z.string()),
+      /** This Mac's link to the hosted HQ (null when not linked). */
+      link: z.object({ url: z.string(), ok: z.boolean(), at: z.number().nullable(), detail: z.string().optional() }).nullable().default(null),
+      durable: z.boolean().default(true),
+    })
+    .nullable()
+    .default(null),
 });
 export type SystemStatus = z.infer<typeof SystemStatusSchema>;

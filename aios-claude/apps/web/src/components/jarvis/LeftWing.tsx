@@ -2,15 +2,18 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { LOBE_META, type Lobe, type MemoryHitData, type Step } from '@aios/agents/events';
+import { CHECKOUT_INTENTS } from '@aios/agents/intents';
 import { inVenture, PLAYBOOK, PLAYBOOK_CATEGORIES, type PlaybookEntry } from '@aios/agents/playbook';
 import { MEMORY_TIERS, type MemoryTier } from '@aios/memory/types';
 import type { FeedsSnapshot, ProjectSnapshot, ServiceHealth } from '@aios/portfolio/schemas';
 import { formatMs, relativeTime } from '@/lib/jarvis/format';
-import { EMPTY, setJarvis, useJarvisStore, type LeftTab, type RunTrace } from '@/lib/jarvis/store';
-import { Activity, BookOpen, Database, GitBranch, Play, RotateCw, Search, Server, Sparkles, TrendingUp, Workflow, X } from './icons';
+import { EMPTY, setJarvis, unreadTeam, useJarvisStore, type LeftTab, type RunTrace } from '@/lib/jarvis/store';
+import { Activity, BookOpen, Database, GitBranch, MessagesSquare, Play, RotateCw, Search, Server, Sparkles, TrendingUp, Workflow, X } from './icons';
+import { TeamPanel } from './TeamPanel';
 import { Dot, LiveTimer, Panel, StatusIcon, TierBadge, useController, useRenderCount } from './ui';
 
 const TABS: Array<{ id: LeftTab; label: string; icon: typeof Activity }> = [
+  { id: 'team', label: 'Team', icon: MessagesSquare },
   { id: 'trace', label: 'Trace', icon: Activity },
   { id: 'apps', label: 'Apps', icon: Sparkles },
   { id: 'routines', label: 'Routines', icon: Workflow },
@@ -383,8 +386,10 @@ function SkillsPanel() {
     }
     setVenture(PLAYBOOK.some((entry) => inVenture(entry, focusedProject)) ? focusedProject : null);
   }, [focusedProject]);
+  const hosted = useJarvisStore((s) => s.hosted);
   const q = query.trim().toLowerCase();
-  const entries = PLAYBOOK.filter((p) => matchesVenture(p, venture) && (!q || p.say.toLowerCase().includes(q) || p.why.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
+  // The hosted HQ has no checkout: prompts that read or run the code there would only say "on the Mac".
+  const entries = PLAYBOOK.filter((p) => !(hosted && CHECKOUT_INTENTS.has(p.kind)) && matchesVenture(p, venture) && (!q || p.say.toLowerCase().includes(q) || p.why.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
   const counselCount = entries.filter((p) => p.kind === 'counsel').length;
   return (
     <div className="skills playbook">
@@ -444,23 +449,28 @@ function SkillsPanel() {
 
 export function LeftWing() {
   useRenderCount('LeftWing');
-  const tab = useJarvisStore((s) => s.leftTab);
+  const hasTeam = useJarvisStore((s) => s.team !== null);
+  const unread = useJarvisStore((s) => unreadTeam(s).length);
+  const chosen = useJarvisStore((s) => s.leftTab);
+  const tab: LeftTab = chosen === 'team' && !hasTeam ? 'apps' : chosen;
   const controller = useController();
   return (
     <aside className="wing wing-left" aria-label="Execution traces and ARMS">
       <Panel
         id="arms"
-        title={<span className="arms-title">ARMS <small>Applications · Routines · Memory · Skills</small></span>}
+        title={<span className="arms-title">ARMS <small>{hasTeam ? 'Team · Apps · Routines · Memory · Skills' : 'Applications · Routines · Memory · Skills'}</small></span>}
         actions={tab === 'apps' ? <button type="button" className="icon-button" aria-label="Refresh projects" onClick={() => void controller?.refreshPortfolio(true)}><RotateCw size={13} /></button> : undefined}
       >
         <div className="tabs" role="tablist" aria-label="Left wing">
-          {TABS.map(({ id, label, icon: Icon }) => (
+          {TABS.filter((t) => t.id !== 'team' || hasTeam).map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'is-on' : ''} onClick={() => setJarvis({ leftTab: id })}>
               <Icon size={12} aria-hidden /> {label}
+              {id === 'team' && unread > 0 && tab !== 'team' && <span className="tab-badge" aria-label={`${unread} unread`}>{unread}</span>}
             </button>
           ))}
         </div>
         <div className="tab-body" role="tabpanel">
+          {tab === 'team' && <TeamPanel />}
           {tab === 'trace' && <TracePanel />}
           {tab === 'apps' && <AppsPanel />}
           {tab === 'routines' && <RoutinesPanel />}

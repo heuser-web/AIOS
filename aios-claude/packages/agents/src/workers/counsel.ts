@@ -1,10 +1,10 @@
-import { portfolioContext, projectName, type RunEnv } from '../context';
+import { activeVentures, personaFor, portfolioContext, projectName, soleVenture, teamContext, type RunEnv } from '../context';
 import { annotateDates } from '../dates';
 import { dossierContext, dossiersMentioned } from '../dossiers';
 import { buildCounselPrompt, splitSentences } from '../jarvis-persona';
 import { playbookFor, PLAYBOOK_CATEGORIES } from '../playbook';
 import { readSnapshot } from './briefing';
-import { learn, retrieve } from './memory';
+import { learn, recentConversation, retrieve } from './memory';
 
 export interface CounselParts {
   /** What J.A.R.V.I.S. says aloud: verdict, the reason, the next action. */
@@ -57,20 +57,24 @@ export function splitCounsel(text: string): CounselParts {
  * live portfolio. The spoken part is three sentences; the full reasoning goes to the panel.
  */
 export async function counsel(env: RunEnv, question: string, project?: string): Promise<void> {
-  const { scope, callsign, router, memory, config, portfolio } = env;
+  const { scope, callsign, router, portfolio } = env;
   scope.phase('THINKING');
   scope.lobe('orchestrator', 1, 'Counsel');
-  const focus = new Set(dossiersMentioned(question, (t) => portfolio.findProject(t)?.id));
+  const active = activeVentures(env);
+  const focus = new Set(dossiersMentioned(question, (t) => portfolio.findProject(t)?.id, active));
   if (project) focus.add(project);
+  const sole = soleVenture(env);
+  if (sole) focus.add(sole);
   const label = focus.size ? [...focus].map((id) => projectName(env, id)).join(', ') : 'the portfolio';
   const plan = scope.step('orchestrator', `Plan: counsel on ${label}`, { detail: 'Dossiers → recall → live numbers → verdict first' });
   const hits = await retrieve(env, question, { limit: 6, parentId: plan.id, ...(focus.size === 1 ? { project: [...focus][0] as string } : {}) });
   const snapshot = await readSnapshot(env, plan.id);
   plan.done(`${focus.size || 'all'} dossier${focus.size === 1 ? '' : 's'} · ${hits.length} memories`);
-  const conversation = memory.list({ tier: 'working', limit: 4 }).reverse().map((r) => r.text).join('\n');
+  const conversation = recentConversation(env, 4);
   const context = annotateDates(
     [
-      `Ventures (dossiers written ${'2026-10-19'}):\n${dossierContext({ focus: [...focus], budgetChars: focus.size ? 9_500 : 5_000 })}`,
+      teamContext(env),
+      `Ventures (dossiers written ${'2026-10-19'}):\n${dossierContext({ focus: [...focus], budgetChars: focus.size ? 9_500 : 5_000, active })}`,
       snapshot ? `Live portfolio:\n${portfolioContext(snapshot)}` : '',
       hits.length ? `Memories:\n${hits.map((h) => `- (${h.record.tier}${h.record.project ? `, ${h.record.project}` : ''}) ${h.record.text.slice(0, 360)}`).join('\n')}` : '',
       conversation ? `Recent conversation:\n${conversation}` : '',
@@ -82,7 +86,7 @@ export async function counsel(env: RunEnv, question: string, project?: string): 
   const completion = await router.complete(
     'reason',
     [
-      { role: 'system', content: buildCounselPrompt({ callsign, owner: config.owner }) },
+      { role: 'system', content: buildCounselPrompt(personaFor(env)) },
       { role: 'user', content: `CONTEXT:\n${context}\n\nOWNER ASKS FOR COUNSEL: ${question}` },
     ],
     { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t), maxTokens: 560, temperature: 0.35 },
@@ -90,7 +94,7 @@ export async function counsel(env: RunEnv, question: string, project?: string): 
   if (!completion) {
     step.skip(router.lastRoute?.reason ?? 'No model online');
     scope.say(`I can't weigh that without a language model, ${callsign} — start Ollama or set a cloud key. The dossier facts are on your right panel meanwhile.`);
-    scope.artifact({ kind: 'report', title: `Dossier — ${label}`, body: dossierContext({ focus: [...focus], budgetChars: 12_000 }) });
+    scope.artifact({ kind: 'report', title: `Dossier — ${label}`, body: dossierContext({ focus: [...focus], budgetChars: 12_000, active }) });
     return;
   }
   step.done(completion.route.label);
