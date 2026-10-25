@@ -12,7 +12,8 @@
     "./speech": "./src/speech-corrections.ts",
     "./dossiers": "./src/dossiers.ts",
     "./playbook": "./src/playbook.ts",
-    "./team": "./src/team.ts"
+    "./team": "./src/team.ts",
+    "./profile": "./src/profile.ts"
   },
   "dependencies": {
     "@aios/memory": "*",

@@ -1,145 +1,76 @@
-# LifeSwitch HQ: putting it on Render
+# LifeSwitch HQ on Render
 
-**For:** Roman, doing the deploy. The last section is for Jansen; forward it as is.
+The shared workspace lives in `heuser-web/AIOS`, branch `lifeswitch-hq`. The CRM lives in the separate `heuser-web/LifeSwitch` repository. Deploying HQ does not deploy the CRM or create CRM memberships.
 
-LifeSwitch HQ is this AIOS, narrowed to LifeSwitch and shared by both founders. On Render it has:
+## What this release adds
 
-- a sign-in for each founder;
-- one board you both write to (notes, asks, decisions), which J.A.R.V.I.S. reads and posts to;
-- live CRM numbers through the sales link;
-- the LifeSwitch code and documents, read through GitHub;
-- shared memory, and Claude as the model.
+Roman and Jansen each sign in with their own access code. Each account has editable responsibilities, focus, callsign and assistant preferences, plus private Jarvis conversation history. The main workspace is the shared conversation: messages, ideas, replies, decisions and open asks, with live updates and online presence. Jarvis can reason about shared discussion; a personal answer reaches the team only when its author shares it or explicitly commands a team post. “Remember that…” saves shared team knowledge; other personal conversation and learned notes stay account-specific.
 
-Your Mac build keeps the powers that need the checkout: reviews, commit plans, env checks and tests behind approval. Once you link the Mac (step 8), both copies share one board and one set of notes.
+## 1. Verify the CRM service
 
-What it costs: Render free ($0), MongoDB Atlas free tier ($0), and Claude usage, capped at $3 a day by `AIOS_SESSION_BUDGET_USD`. The CRM brief says "no new paid services this milestone", so the free tier is the default. Starter ($7/month) only removes the one-minute wake-up after 15 idle minutes.
+In Render, find the existing service for `heuser-web/LifeSwitch`. Confirm its deployed branch contains the CRM and its current commit has passed that repository’s release checks. Do not deploy an older `main` over a newer CRM release blindly.
 
----
+Open its public HTTPS URL, sign in separately as each founder, and verify `/crm`. The existing configured `lifeswitch` database was checked on October 21, 2026: Roman and Jansen already have active owner memberships. Verify that the deployed CRM uses this same intended database before relying on those accounts. Do not create duplicate memberships by email.
 
-## 0. Before you start (LifeSwitch side, about 10 minutes)
+In CRM → Settings → Team, create or retrieve a sales feed through the existing account flow. The feed supplied to HQ must start with the public HTTPS origin, never localhost. Its complete URL is a credential; enter it only as a server environment variable.
 
-- [ ] **Merge `CRM` into `main` and let LifeSwitch deploy.** The private sales link (`/api/feeds/<token>/sales.json`) exists only on the `CRM` branch. Production serves no sales link until this merge lands.
-- [ ] **Make your sales link.** In production, open CRM ▸ Settings ▸ Team ▸ Sales link and press **Make my sales link**. It is shown once, so copy it somewhere safe for step 5.
+## 2. Create or update HQ
 
-## 1. Put the code on GitHub (2 minutes)
+Use the root `render.yaml` Blueprint from `heuser-web/AIOS`, branch `lifeswitch-hq`. Reuse an existing HQ service if one exists. The build is `npm ci && npm run build`, root directory `aios-claude`, start command `npm run start:hosted`, health path `/api/health`.
 
-- [ ] On GitHub, create an **empty, private** repository, for example `heuser-web/lifeswitch-hq`. Add no README, licence or .gitignore.
-- [ ] Send Claude the URL, and it will add the remote and push the `lifeswitch-hq` branch as `main`. Or push it yourself from `~/Documents/ChatGPT/AIOS`:
-  ```sh
-  git remote add origin https://github.com/heuser-web/lifeswitch-hq.git
-  git push -u origin lifeswitch-hq:main
-  ```
-  It must stay private: the dossiers and playbook describe how LifeSwitch sells.
+The blueprint retains the Free instance default. Free services sleep after 15 idle minutes and can take about a minute to resume. For the everyday experience requested here, choose an always-on paid instance after reviewing the cost in Render. This release does not automatically upgrade billing. [Render’s free-instance limitations](https://render.com/docs/free).
 
-## 2. A database user that can reach only the HQ's data (3 minutes)
+Set these in Render’s environment panel:
 
-The HQ keeps the board and notes in your existing Atlas cluster, in a separate database called `lifeswitch_hq`.
+| Variable | Purpose |
+|---|---|
+| `AIOS_HOSTED=1` | Enables signed-in hosted mode |
+| `AIOS_SESSION_SECRET` | Random 32+ character signing secret; Blueprint generates it |
+| `AIOS_ACCESS_ROMAN` | Roman’s unique 10+ character access code |
+| `AIOS_ACCESS_JANSEN` | Jansen’s different 10+ character access code |
+| `AIOS_MONGODB_URI` | Database connection for HQ only |
+| `AIOS_MONGODB_DB=lifeswitch_hq` | Separate HQ database; never the vault database |
+| `LIFESWITCH_CRM_URL` | Public CRM URL ending in `/crm` |
+| `LIFESWITCH_SALES_FEED_URL` | Private public-HTTPS sales feed URL |
+| `GITHUB_TOKEN` | Fine-grained read-only access to the LifeSwitch repository |
+| `ANTHROPIC_API_KEY` | Jarvis’s open-ended reasoning; messages work without it |
 
-- [ ] Atlas ▸ Database Access ▸ **Add New Database User**:
-  - username `lifeswitch-hq`, with an autogenerated password;
-  - Database User Privileges ▸ **Specific Privileges** ▸ `readWrite` on database `lifeswitch_hq` only.
+Use a Mongo database user limited to the HQ database and allow Render’s documented outbound addresses in Atlas. Do not reuse the CRM’s vault-database credential. The blueprint also configures the model provider, spending limit and browser speech fallback.
 
-  This user can never read LifeSwitch customer data.
-- [ ] Network Access: Render's outbound addresses are already allowed for LifeSwitch if the HQ runs in the same region. If not, add them the same way (launch checklist, step 3).
-- [ ] Copy the connection string (Connect ▸ Drivers) with this user's password. That is `AIOS_MONGODB_URI`.
+In a shell with the service environment available, `npm run check:hosted` checks the configuration without printing secret values. Missing storage makes health checks and authenticated API requests return 503; the app never silently starts a disposable board. A storage failure is logged without connection strings.
 
-## 3. A read-only GitHub token (2 minutes)
+## 3. Verify before sharing the address
 
-- [ ] GitHub ▸ Settings ▸ Developer settings ▸ **Fine-grained tokens** ▸ Generate new token:
-  - Resource owner: `heuser-web`. Repository access: **Only select repositories**, then `LifeSwitch`.
-  - Permissions: **Contents: Read-only**, **Pull requests: Read-only** (Metadata comes with them).
-  - Expiration: 90 days. Put a reminder in the calendar to rotate it.
-- [ ] That token is `GITHUB_TOKEN`. The HQ reads the `CRM` branch: docs, planning, commits and open pull requests. To follow another branch, change `github.branch` in `aios.config.json`.
+1. Confirm `/api/health` returns `200 ok`.
+2. Use two browser profiles: sign in as Roman in one, Jansen in the other.
+3. Post an idea from Roman, reply from Jansen, and confirm both appear live.
+4. Assign an ask to Jansen; complete it in his account and confirm Roman sees completion.
+5. Save distinct focus/preferences in each account and reload.
+6. Ask Jarvis about a shared idea, then explicitly share its answer. Confirm personal history remains separate.
+7. Restart the service and confirm messages, replies, preferences and personal history remain.
+8. Sign out and switch users in the same browser; confirm the correct identity and preferences.
+9. Open CRM from HQ and confirm both existing CRM accounts can access the pipeline.
 
-## 4. Two access codes and an Anthropic key (2 minutes)
+Only after these pass, send Jansen the URL and his access code using separate channels. This implementation does not send an invitation automatically.
 
-- [ ] One code per founder, at least 10 characters each:
-  ```sh
-  openssl rand -base64 18   # run twice: one for you, one for Jansen
-  ```
-- [ ] An Anthropic API key (console.anthropic.com ▸ API keys). Use a separate key from the CRM's, so the HQ's spend shows on its own line. Without one, the HQ still works: brief, sales, deadlines, the board, memory and research run without a model. Open questions and counsel need the key.
+## Storage and operating limits
 
-## 5. Create the service on Render (5 minutes, plus the first build)
+Shared messages, replies, ask completion and read markers use individual MongoDB records. Writes are acknowledged by the database before success is returned and before the local live event. Existing `aios_state/team.json` backups migrate on startup without overwriting newer records. The board is not silently truncated at 2,000 posts. Reads currently load retained history; add pagination if the founders outgrow this small-team workspace.
 
-- [ ] Render ▸ **New ▸ Blueprint** ▸ connect the `lifeswitch-hq` repository. Render reads `render.yaml` and proposes one web service, `lifeswitch-hq`.
-- [ ] Fill in the values it asks for:
+Private memory and profiles are atomic local snapshots restored from Mongo before runtime initialization. API writes flush snapshots before confirming success. Snapshot compare-and-swap refuses a stale overlapping process rather than overwriting newer data. Use **one service instance**: this is a two-founder workspace, not a horizontally scaled multi-tenant service. On a snapshot conflict, hosted production stops accepting writes and retires the stale process after a short grace period; Render restarts it from current database state. Reload after the deploy completes. Background memory/routine changes are backed up every five seconds. Optional persistent-disk mode must point `AIOS_DATA_DIR` at an actual mounted persistent disk; do not enable it with `/tmp` on Render.
 
-  | Variable | Value |
-  |---|---|
-  | `AIOS_ACCESS_ROMAN` | your code from step 4 |
-  | `AIOS_ACCESS_JANSEN` | Jansen's code from step 4 |
-  | `AIOS_MONGODB_URI` | step 2 |
-  | `GITHUB_TOKEN` | step 3 |
-  | `LIFESWITCH_SALES_FEED_URL` | your sales link from step 0 |
-  | `ANTHROPIC_API_KEY` | step 4 |
+Changing a founder’s access code invalidates that founder’s existing sessions. Deleting the code revokes access. Rotating `AIOS_SESSION_SECRET` signs everyone out. No shell or local repository execution tools are available on HQ. CRM customer records and vault contents are not stored in the shared workspace.
 
-  `AIOS_SESSION_SECRET` is generated by Render. Everything else is already set in the blueprint.
-- [ ] **Apply.** The first build takes several minutes. When it is live, the address is something like `https://lifeswitch-hq.onrender.com`.
-
-## 6. Check it (2 minutes)
-
-- [ ] Open the address. You should land on **Sign in · LifeSwitch HQ**. Choose Roman and enter your code.
-- [ ] Say or type **“Brief me”**. The first sentence should be the conversation count against the kill criterion. If it says the sales link isn't connected, step 0 or `LIFESWITCH_SALES_FEED_URL` is missing.
-- [ ] Ask **“What shipped this week?”**. It should list commits on `CRM`. If it can't read GitHub, check the token (step 3).
-- [ ] The Team tab should not show the warning "This HQ has no database". If it does, `AIOS_MONGODB_URI` is missing or wrong (Render ▸ Logs shows `[aios] state sync`).
-
-## 7. Invite Jansen
-
-- [ ] Send the address and his access code **separately**: the address by text, and the code by phone or another messenger.
-- [ ] Forward him the "For Jansen" section below.
-
-## 8. Link your Mac to the HQ (1 minute)
-
-So "tell Jansen…" said to your Mac's J.A.R.V.I.S. lands on the same board, add two lines to `~/Documents/ChatGPT/AIOS/aios-claude/apps/web/.env.local`:
+## Local verification
 
 ```sh
-AIOS_HQ_URL=https://lifeswitch-hq.onrender.com
-AIOS_HQ_CODE=<your access code>
+npm run typecheck
+npm test
+npm run build
+# With a throwaway MongoDB, never the live HQ database:
+AIOS_TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm test
 ```
 
-Restart (`Ctrl+C`, then `npm run jarvis`). Your Mac's Team tab then says **Linked to the HQ · synced …**. Posts, closed asks and "remember that…" notes go to the HQ. Jansen's messages and notes come back every 15 seconds and are read aloud. While your HUD is open, Jansen sees you as online.
+`scripts/hq-e2e.mjs` runs the two-browser workspace tests against a hosted test server. Give it `HQ_URL`, `HQ_ROMAN`, and `HQ_JANSEN`. Use temporary `AIOS_DATA_DIR` and a throwaway `AIOS_MONGODB_DB`; tests intentionally post messages and change profiles.
 
-## Running it
-
-| You want to | Do this |
-|---|---|
-| Revoke a founder | Delete their `AIOS_ACCESS_*` variable on Render. Their session stops working at once. |
-| Sign everyone out (a lost laptop) | Render ▸ Environment ▸ regenerate `AIOS_SESSION_SECRET`. |
-| Raise or lower Claude spend | `AIOS_SESSION_BUDGET_USD` (a daily cap, because `AIOS_BUDGET_PERIOD=day`). |
-| No wake-up delay | Change the instance type from Free to Starter. Nothing else changes. |
-| Follow another LifeSwitch branch | `github.branch` in `aios.config.json`, then push. |
-| Bring another venture back | Set `"archived": false` on it in `aios.config.json`. Its dossier, memories and rules return. |
-
-What leaves Render: prompts for open questions and counsel go to Anthropic. They contain the LifeSwitch dossier, matching memories and the recent conversation, never firm names from the sales link, and never vault data, which the HQ cannot reach. GitHub is only read. Neither founder's browser ever receives the tokens.
-
----
-
-## For Jansen
-
-**LifeSwitch HQ** is our shared command center: J.A.R.V.I.S., a chief of staff that knows LifeSwitch, with live numbers from the CRM and a board the two of us share.
-
-1. Open the address Roman sent, choose **Jansen**, and type the access code he gave you. You stay signed in for 30 days on that browser. It works on a phone too.
-2. Click once anywhere so the browser lets J.A.R.V.I.S. speak. Allow the microphone if you want to talk to it. Typing in the box at the bottom works just as well.
-3. The **Team** tab on the left is our board:
-   - **Note**: something the other should know.
-   - **Ask**: something you need done. It stays at the top of the other person's board until someone presses **Done**.
-   - **Decision**: something we agreed, findable later.
-
-   When one of us posts, the other gets it on screen at once (and hears it, with voice on).
-
-Things to say or type:
-
-- **Brief me**: conversations against the December 14 kill criterion, what Roman left you, then new leads or code.
-- **What should I focus on today?**: one action, starting with anything Roman is waiting on.
-- **How are LifeSwitch sales?** / **Any new leads?**: live from the CRM.
-- **Tell Roman the Henderson firm wants a demo Thursday**: posts to the board.
-- **Ask Roman to send the pilot terms**: an ask that stays open until done.
-- **Log a decision: the attorney pilot is free for 60 days**
-- **Any messages?** / **What does Roman need from me?**
-- **Remember that the Reno firm prefers morning calls**: both of our J.A.R.V.I.S. know it from then on.
-- **Should we make the attorney pilot free?**: a straight verdict, measured against our own dates and rules.
-- **What shipped this week?**: commits and pull requests on GitHub.
-
-Press **⌘K** (Ctrl+K on Windows) for every command. The **Playbook** tab has about 80 more, grouped by Sell, Customers, Founders, Build and Counsel.
-
-The CRM is still where leads, calls and the pipeline live. HQ only reads its totals and firm names, never people's names, emails, phone numbers or notes.
+To link Roman’s local Jarvis after deployment, set `AIOS_HQ_URL` and `AIOS_HQ_CODE` in the local app environment. The local HUD and shared web workspace then use the same board.

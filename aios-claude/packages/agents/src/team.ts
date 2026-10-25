@@ -6,11 +6,11 @@ import { z } from 'zod';
  * Isomorphic: the HUD validates the same shapes the server stores.
  */
 
-export const TEAM_KINDS = ['note', 'ask', 'decision'] as const;
+export const TEAM_KINDS = ['note', 'idea', 'ask', 'decision'] as const;
 export const TeamKindSchema = z.enum(TEAM_KINDS);
 export type TeamKind = z.infer<typeof TeamKindSchema>;
 
-export const TEAM_KIND_LABEL: Record<TeamKind, string> = { note: 'Note', ask: 'Ask', decision: 'Decision' };
+export const TEAM_KIND_LABEL: Record<TeamKind, string> = { note: 'Note', idea: 'Idea', ask: 'Ask', decision: 'Decision' };
 
 export const TeamMessageSchema = z.object({
   id: z.string(),
@@ -21,6 +21,8 @@ export const TeamMessageSchema = z.object({
   text: z.string().min(1).max(2000),
   /** Member id it is addressed to; absent means the whole team. */
   to: z.string().optional(),
+  /** The shared message being replied to; replies remain visible to both founders. */
+  replyTo: z.string().min(1).max(64).optional(),
   /** Where it was said: by voice, typed in the command box, on the board, or relayed from a founder's Mac. */
   via: z.enum(['voice', 'text', 'board', 'mac']).default('board'),
   /** Asks are closed by whoever did them. */
@@ -53,6 +55,7 @@ export const TeamPostRequestSchema = z.object({
   text: z.string().trim().min(1).max(2000),
   kind: TeamKindSchema.default('note'),
   to: z.string().max(40).optional(),
+  replyTo: z.string().min(1).max(64).optional(),
 });
 export type TeamPostRequest = z.infer<typeof TeamPostRequestSchema>;
 

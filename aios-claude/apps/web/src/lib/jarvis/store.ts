@@ -255,26 +255,30 @@ export function fireBeams(ids: string[]): void {
   brainBus.beams = { at: performance.now(), ids: ids.slice(0, 12) };
 }
 
+let settingsScope = 'aios';
+const preferenceKey = (kind: string) => `${settingsScope}.${kind}`;
+
 export function updateSettings(patch: Partial<Settings>): void {
   setJarvis((s) => ({ settings: { ...s.settings, ...patch } }));
   try {
-    localStorage.setItem('aios.settings', JSON.stringify({ ...getJarvis().settings }));
+    localStorage.setItem(preferenceKey('settings'), JSON.stringify({ ...getJarvis().settings }));
   } catch {
     // private windows and blocked storage keep the defaults
   }
 }
 
-export function loadSettings(defaultCallsign: string): void {
+export function loadSettings(defaultCallsign: string, memberId?: string): void {
+  settingsScope = memberId ? `aios.member.${memberId}` : 'aios';
   let saved: Partial<Settings> = {};
   try {
-    saved = JSON.parse(localStorage.getItem('aios.settings') ?? '{}') as Partial<Settings>;
+    saved = JSON.parse(localStorage.getItem(preferenceKey('settings')) ?? '{}') as Partial<Settings>;
   } catch {
     saved = {};
   }
   const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const mode = (() => {
     try {
-      return localStorage.getItem('aios.mode') === 'workbench' ? 'workbench' : 'hud';
+      return localStorage.getItem(preferenceKey('mode')) === 'workbench' ? 'workbench' : 'hud';
     } catch {
       return 'hud';
     }
@@ -282,7 +286,7 @@ export function loadSettings(defaultCallsign: string): void {
   const settings: Settings = { ...DEFAULT_SETTINGS, callsign: defaultCallsign, reducedMotion: Boolean(reduced), ...saved, ...(saved.callsign ? {} : { callsign: defaultCallsign }) };
   const focusedProjectId = (() => {
     try {
-      return localStorage.getItem('aios.focus');
+      return localStorage.getItem(preferenceKey('focus'));
     } catch {
       return null;
     }
@@ -298,7 +302,7 @@ export function loadSettings(defaultCallsign: string): void {
 export function setMode(mode: 'hud' | 'workbench'): void {
   setJarvis({ mode });
   try {
-    localStorage.setItem('aios.mode', mode);
+    localStorage.setItem(preferenceKey('mode'), mode);
   } catch {
     // ignore
   }
@@ -307,8 +311,8 @@ export function setMode(mode: 'hud' | 'workbench'): void {
 export function setFocusedProject(id: string | null): void {
   setJarvis({ focusedProjectId: id });
   try {
-    if (id) localStorage.setItem('aios.focus', id);
-    else localStorage.removeItem('aios.focus');
+    if (id) localStorage.setItem(preferenceKey('focus'), id);
+    else localStorage.removeItem(preferenceKey('focus'));
   } catch {
     // ignore
   }
@@ -326,7 +330,7 @@ export function upsertTeamMessage(message: TeamMessage): void {
     if (!s.team) return {};
     const messages = s.team.messages.some((m) => m.id === message.id)
       ? s.team.messages.map((m) => (m.id === message.id ? message : m))
-      : [...s.team.messages, message].sort((a, b) => a.at - b.at).slice(-300);
+      : [...s.team.messages, message].sort((a, b) => a.at - b.at);
     return { team: { ...s.team, messages } };
   });
 }

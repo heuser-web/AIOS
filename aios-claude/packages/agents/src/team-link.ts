@@ -8,7 +8,7 @@ import type { TeamStore } from './team-store';
  * HQ when this Mac is linked to it. Workers and routes call these; they never care which.
  */
 export interface TeamOps {
-  post(input: { from: string; kind: TeamKind; text: string; to?: string | undefined; via?: TeamMessage['via'] }): Promise<TeamMessage>;
+  post(input: { from: string; kind: TeamKind; text: string; to?: string | undefined; replyTo?: string | undefined; via?: TeamMessage['via'] }): Promise<TeamMessage>;
   setDone(id: string, by: string, done: boolean): Promise<TeamMessage | null>;
   markRead(member: string, at: number): Promise<number>;
 }
@@ -124,8 +124,8 @@ export class TeamLink implements TeamOps {
     for (const record of memory.list({ tier: 'semantic' })) if (record.tags.includes('hq-note') && !keep.has(record.id)) memory.remove(record.id);
   }
 
-  async post(input: { from: string; kind: TeamKind; text: string; to?: string | undefined; via?: TeamMessage['via'] }): Promise<TeamMessage> {
-    const body = (await this.call('POST', { text: input.text, kind: input.kind, ...(input.to ? { to: input.to } : {}) })) as { message?: unknown };
+  async post(input: { from: string; kind: TeamKind; text: string; to?: string | undefined; replyTo?: string | undefined; via?: TeamMessage['via'] }): Promise<TeamMessage> {
+    const body = (await this.call('POST', { text: input.text, kind: input.kind, ...(input.to ? { to: input.to } : {}), ...(input.replyTo ? { replyTo: input.replyTo } : {}) })) as { message?: unknown };
     const message = TeamMessageSchema.parse(body.message);
     this.store.ingest([message]);
     return message;
@@ -139,9 +139,10 @@ export class TeamLink implements TeamOps {
   }
 
   async markRead(member: string, at: number): Promise<number> {
-    this.store.markRead(member, at);
-    const body = (await this.call('PUT', { action: 'read', at }).catch(() => ({}))) as { lastRead?: number };
-    return body.lastRead ?? at;
+    const body = (await this.call('PUT', { action: 'read', at })) as { lastRead?: number };
+    if (typeof body.lastRead !== 'number') throw new Error('The HQ did not confirm the read marker.');
+    this.store.markRead(member, body.lastRead);
+    return body.lastRead;
   }
 
   /** A shared note ("remember that…") taught on this Mac, filed on the HQ for both founders. */

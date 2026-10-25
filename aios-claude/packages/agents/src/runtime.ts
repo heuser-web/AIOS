@@ -9,6 +9,7 @@ import { feedRoutines } from './feed-routines';
 import { OllamaEmbedder } from './llm/ollama';
 import { Orchestrator } from './orchestrator';
 import { Outbox } from './outbox';
+import { ProfileStore } from './profile-store';
 import { RoutineScheduler, type RoutineDefinition } from './routines';
 import { ModelRouter, type EnvLike } from './router';
 import { SEED_MEMORIES } from './seed-memories';
@@ -29,6 +30,9 @@ export interface RuntimeOptions {
   hosted?: boolean;
   /** GitHub reads, injectable for tests. */
   fetchImpl?: typeof fetch;
+  /** Hosted collaboration writes are committed by the authoritative database before acknowledgment. */
+  teamOpsFactory?: (store: TeamStore) => TeamOps;
+  durability?: () => boolean;
 }
 
 export interface AiosRuntime {
@@ -39,6 +43,7 @@ export interface AiosRuntime {
   config: AiosConfig;
   portfolio: PortfolioService;
   memory: MemoryStore;
+  profiles: ProfileStore;
   gateway: PolicyGateway;
   router: ModelRouter;
   budget: SessionBudget;
@@ -172,20 +177,25 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   const embedModel = (env.AIOS_EMBED_MODEL ?? '').trim() || 'embeddinggemma:300m';
   const memory = new MemoryStore({
     filePath: join(dataDir, 'memory.json'),
-    persist: (record) => record.tier === 'episodic' || (record.tier === 'semantic' && record.tags.includes('user-note')),
+    persist: (record) => record.tier === 'episodic' || (record.tier === 'working' && record.tags.includes('conversation')) || (record.tier === 'semantic' && record.tags.includes('user-note')),
     ...(embedModel === 'off' ? {} : { semantic: new OllamaEmbedder(ollamaHost, embedModel), semanticCachePath: join(dataDir, 'embeddings.json') }),
   });
   memory.load();
+  // Bound each founder's restored conversation even when an older build wrote more history.
+  for (const actor of [null, ...(config.team?.members.map((member) => member.id) ?? [])]) {
+    for (const record of memory.list({ tier: 'working', actor }).slice(24)) memory.remove(record.id);
+  }
   const seeds = seedMemories(memory, portfolio);
   let archival = ingestArchival(memory, portfolio);
   void memory.warmSemantic();
   const team = config.team ? new TeamStore(config.team.members, join(dataDir, 'team.json')) : null;
+  const profiles = new ProfileStore(config.team?.members ?? [], join(dataDir, 'profiles.json'));
   // A founder's Mac linked to the hosted HQ shares its board and notes instead of keeping its own.
   const hqUrl = (env.AIOS_HQ_URL ?? '').trim();
   const link = team && !hosted && hqUrl && env.AIOS_HQ_CODE && config.team?.local
     ? new TeamLink(team, { url: hqUrl, member: config.team.local, code: env.AIOS_HQ_CODE, memory, present: () => scheduler.subscribers > 0, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) })
     : null;
-  const teamOps: TeamOps | null = link ?? (team ? localTeamOps(team) : null);
+  const teamOps: TeamOps | null = link ?? (team ? options.teamOpsFactory?.(team) ?? localTeamOps(team) : null);
   const killSwitch = new KillSwitch();
   const gateway = new PolicyGateway({ killSwitch, audit: new AuditLog(join(dataDir, 'audit.jsonl')) });
   const outbox = new Outbox(join(dataDir, 'outbox'));
@@ -193,7 +203,9 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
     try {
       memory.save();
     } catch {
-      // memory stays in RAM; next save retries
+      // A hosted caller must never hear "saved" when the durable snapshot was not written.
+      if (hosted) throw new Error('Your conversation could not be saved. Please try again.');
+      // Local memory stays in RAM; the next save retries.
     }
   };
   registerTools(gateway, { portfolio, memory, outbox, persistMemory, today: () => localDate(), ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), hosted });
@@ -201,7 +213,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   const budget = new SessionBudget(Number.isFinite(capUsd) && capUsd >= 0 ? capUsd : 0.5, { daily: env.AIOS_BUDGET_PERIOD === 'day' });
   const router = new ModelRouter({ ollamaHost, env, budget });
   const member = (id?: string | null): TeamMember | undefined => (id ? config.team?.members.find((m) => m.id === id) : undefined);
-  const deps = { config, portfolio, memory, gateway, router, outbox, persistMemory, hosted, ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), ...(link ? { link } : {}) };
+  const deps = { config, portfolio, memory, profiles, gateway, router, outbox, persistMemory, hosted, ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), ...(link ? { link } : {}) };
   // On a Mac the loopback session is the team's `local` member; hosted, every request names its founder.
   const localActor = hosted ? undefined : member(config.team?.local);
   const orchestrator = new Orchestrator({ ...deps, ...(localActor ? { actor: localActor } : {}) });
@@ -340,7 +352,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   link?.start();
 
   const runtime: AiosRuntime = {
-    bootId, startedAt, repoRoot, dataDir, config, portfolio, memory, gateway, router, budget, outbox, orchestrator, orchestratorFor, pendingApprovals, team, teamOps, link, hosted, ready, scheduler,
+    bootId, startedAt, repoRoot, dataDir, config, portfolio, memory, profiles, gateway, router, budget, outbox, orchestrator, orchestratorFor, pendingApprovals, team, teamOps, link, hosted, ready, scheduler,
     get seeds() {
       return seedState;
     },
@@ -355,10 +367,10 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       bootId,
       startedAt,
       owner: member(memberId)?.name ?? config.owner,
-      callsign: member(memberId)?.callsign ?? config.callsign,
+      callsign: (memberId ? profiles.get(memberId)?.callsign : undefined) ?? member(memberId)?.callsign ?? config.callsign,
       killSwitch: killSwitch.snapshot(),
       router: await router.status(),
-      memory: { counts: memory.counts(), embedder: memory.embedderId, seeds: seedState, archival },
+      memory: { counts: memory.counts({ actor: memberId ?? localActor?.id ?? null }), embedder: memory.embedderId, seeds: seedState, archival },
       approvals: pendingApprovals(),
       activeRun: orchestratorFor(memberId).activeRun(),
       team: config.team
@@ -371,12 +383,13 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
             online: team?.online() ?? [],
             link: link ? { url: link.url, ok: link.state.ok, at: link.state.at, ...(link.state.detail ? { detail: link.state.detail } : {}) } : null,
             // A hosted HQ without a database (or a persistent disk) forgets the board on every restart; say so.
-            durable: !hosted || Boolean(env.AIOS_MONGODB_URI) || env.AIOS_PERSISTENT_DISK === '1',
+            durable: !hosted || (options.durability?.() ?? env.AIOS_PERSISTENT_DISK === '1'),
           }
         : null,
       routines: scheduler.list(),
       tools: gateway.list(),
-      audit: gateway.audit.tail(40).map((entry) => ({ ...entry })),
+      // Tool arguments and failure text can quote a founder's personal conversation.
+      audit: gateway.audit.tail(40).map(({ argsPreview, detail, ...entry }) => hosted ? entry : { ...entry, ...(argsPreview !== undefined ? { argsPreview } : {}), ...(detail !== undefined ? { detail } : {}) }),
       outbox: outbox.list(12).map(({ id, project, title, createdAt, applied, targets }) => ({ id, project, title, createdAt, applied, targets })),
     }),
   };

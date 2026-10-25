@@ -67,6 +67,7 @@ export async function teamPost(env: RunEnv, text: string, kind: TeamKind, to: st
       ? ` ${names} ${audience.length === 1 ? 'is' : 'are'} online, so it's on screen now.`
       : ` It'll be waiting on the board for ${names}.`;
   if (kind === 'decision') scope.say(`Filed as a decision, ${callsign}: ${gist(text)}.${reach}`);
+  else if (kind === 'idea') scope.say(`Shared your idea with ${names || 'the team'}, ${callsign}.${reach}`);
   else if (kind === 'ask') scope.say(`Asked ${target ? target.name : 'the team'}, ${callsign}; it stays open until someone marks it done.${reach}`);
   else scope.say(`Sent${target ? ` to ${target.name}` : ' to the team'}, ${callsign}.${reach}`);
 }

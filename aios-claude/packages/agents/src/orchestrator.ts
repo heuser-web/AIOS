@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { localStamp } from '@aios/portfolio';
 import type { ApprovalCard, CommandRequest, DecisionRequest, RoutePreference } from './events';
-import { activeVentures, personaFor, portfolioContext, projectName, soleVenture, teamContext, type AgentDeps, type Resume, type RunEnv } from './context';
+import { activeVentures, personaFor, portfolioContext, projectName, sharedDiscussionContext, soleVenture, teamContext, type AgentDeps, type Resume, type RunEnv } from './context';
 import { annotateDates } from './dates';
 import { runDiagnostic } from './demo';
 import { dossierContext, dossiersMentioned } from './dossiers';
@@ -96,7 +96,7 @@ export class Orchestrator {
 
   async run(request: CommandRequest, emit: Emit, signal: AbortSignal): Promise<void> {
     const { gateway, config, portfolio } = this.deps;
-    const callsign = request.callsign ?? config.callsign;
+    const callsign = request.callsign ?? (this.deps.actor ? this.deps.profiles?.get(this.deps.actor.id)?.callsign ?? this.deps.actor.callsign : config.callsign);
     const route = request.route ?? 'auto';
     const intent = parseIntent(request.text, { findProject: (text) => portfolio.findProject(text)?.id, members: spokenMembers(config.team?.members ?? []) });
 
@@ -350,7 +350,10 @@ export class Orchestrator {
     memory.upsert({ id: `wrk_${runId}_${now.toString(36)}`, tier: 'working', text: `${speaker}: ${command}\nJ.A.R.V.I.S.: ${reply}`.slice(0, 2000), tags, createdAt: now });
     const mine = memory.list({ tier: 'working' }).filter((r) => (actor ? r.tags.includes(actorTag(actor.id)) : !r.tags.some((t) => t.startsWith('actor:'))));
     for (const stale of mine.slice(24)) memory.remove(stale.id);
-    if (kind !== 'decision' && UNJOURNALED.has(kind)) return;
+    if (kind !== 'decision' && UNJOURNALED.has(kind)) {
+      this.deps.persistMemory();
+      return;
+    }
     const target = project ?? this.lastProject ?? undefined;
     const stamp = localStamp(new Date(now));
     memory.upsert({
@@ -358,7 +361,7 @@ export class Orchestrator {
       tier: 'episodic',
       title: `${kind.replace(/_/g, ' ')}${target ? ` · ${projectName(this.deps, target)}` : ''}`,
       text: `${stamp} — ${actor ? `${actor.name}: ` : ''}${command}: ${reply}`.slice(0, 2000),
-      tags: [kind],
+      tags: [kind, ...(actor ? [actorTag(actor.id)] : [])],
       createdAt: now,
       ...(target ? { project: target } : {}),
     });
@@ -395,6 +398,7 @@ async function ask(env: RunEnv, question: string, lastProject?: string): Promise
   const conversation = recentConversation(env, 6);
   const context = annotateDates([
     teamContext(env),
+    sharedDiscussionContext(env, 9000, question),
     `Ventures (dossiers written 2026-10-19):\n${dossierContext({ focus, budgetChars: focus.length ? 8_500 : 4_500, active })}`,
     snapshot ? `Live portfolio:\n${portfolioContext(snapshot)}` : '',
     hits.length ? `Memories:\n${hits.map((h) => `- (${h.record.tier}${h.record.project ? `, ${h.record.project}` : ''}) ${h.record.text.slice(0, 400)}`).join('\n')}` : '',

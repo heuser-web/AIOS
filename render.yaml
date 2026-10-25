@@ -5,8 +5,9 @@ services:
   - type: web
     name: lifeswitch-hq
     runtime: node
+    branch: lifeswitch-hq
     # Free spins down after 15 idle minutes (the first visit then takes about a minute);
-    # state survives because it is backed up to MongoDB. Upgrade to starter for always-on.
+    # shared messages are stored in MongoDB before confirmation. Choose starter for always-on.
     plan: free
     rootDir: aios-claude
     buildCommand: npm ci && npm run build
@@ -16,6 +17,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
+      - key: TZ
+        value: America/Los_Angeles
       # Whisper is off here; without this, npm ci on Linux downloads hundreds of MB of CUDA binaries.
       - key: ONNXRUNTIME_NODE_INSTALL_CUDA
         value: skip
@@ -38,6 +41,9 @@ services:
         value: /tmp/aios
       # Read-only fine-grained token for heuser-web/LifeSwitch (Contents, Metadata, Pull requests).
       - key: GITHUB_TOKEN
+        sync: false
+      # The public CRM URL (for example your existing service URL plus /crm).
+      - key: LIFESWITCH_CRM_URL
         sync: false
       # One founder's private sales link: CRM ▸ Settings ▸ Team ▸ Sales link.
       - key: LIFESWITCH_SALES_FEED_URL

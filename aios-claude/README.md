@@ -1,5 +1,7 @@
 # AIOS · J.A.R.V.I.S. — LifeSwitch HQ
 
+**LifeSwitch HQ now opens directly into a shared founder workspace when hosted.** Roman and Jansen have independent profiles, personal Jarvis history, shared ideas, threaded replies, decisions, and assigned asks. Messages are stored in MongoDB before delivery is confirmed. See [the current deployment guide](docs/HQ-DEPLOY.md) for the two-service CRM + HQ release.
+
 **As of 2026-10-19 this AIOS runs one company: LifeSwitch.** Every other venture is archived in
 [`aios.config.json`](aios.config.json) (kept for history, off every surface: no dossier, memory,
 rule or prompt about them reaches J.A.R.V.I.S. or the shared HQ; set `"archived": false` to bring
@@ -305,8 +307,8 @@ the state through MongoDB when `AIOS_TEST_MONGODB_URI` points at a throwaway dat
 - Memory search needs `embeddinggemma:300m` pulled for retrieval by meaning (else hashed n-grams); pgvector isn't used.
 - Model weights don't change from use: “learning” is the memory layer above, not fine-tuning.
 - The hosted HQ is for a small team (the founders in `team`), not a multi-tenant service: one
-  server process, file-backed state mirrored to MongoDB every 5 seconds (a crash can lose those
-  last seconds), and on Render's free tier a one-minute wake-up after 15 idle minutes. Routines
+  server process, database-backed messages with confirmed writes, plus private memory/profile snapshots
+  flushed on API writes (background routine changes sync every 5 seconds), and on Render's free tier a one-minute wake-up after 15 idle minutes. Routines
   run there only while someone has the HQ open, as on the Mac.
 - On the hosted HQ, J.A.R.V.I.S. hears you through the browser's recognizer (Chrome sends audio
   to Google; Safari to Apple) and speaks with the browser's voice; local Whisper and the Daniel
