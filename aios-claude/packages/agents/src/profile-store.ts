@@ -25,7 +25,7 @@ export class ProfileStore {
     if (saved) return { ...saved };
     return {
       memberId, callsign: member.callsign,
-      responsibilities: memberId === 'roman' ? 'Product, engineering, and shipping the LifeSwitch CRM.' : memberId === 'jansen' ? 'Sales, customer relationships, and growing the LifeSwitch pipeline.' : member.role,
+      responsibilities: memberId === 'roman' ? 'Product, engineering, and shipping the AutoInherit CRM.' : memberId === 'jansen' ? 'Sales, customer relationships, and growing the AutoInherit pipeline.' : member.role,
       focus: '',
       assistantStyle: 'Be concise and practical. Surface what needs my attention and end with a clear next step.',
       updatedAt: 0,

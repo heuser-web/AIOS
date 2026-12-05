@@ -172,7 +172,7 @@ const REFRESH_DOSSIER = /^(?:refresh|update|rebuild|regenerate|rewrite|redo)\b.*
 const PRUNE = /^(?:clean ?up|prune|tidy(?: up)?|declutter|purge)\s+(?:your |my |the )?memor(?:y|ies)\b|^(?:clean|tidy) (?:up )?(?:your|the) memory\b|^forget (?:the )?(?:old|stale) (?:stuff|conversations?|briefs?)\b/;
 
 const CAL_VERB = /^(?:add|put|schedule|book|create|block(?: off| out)?|set up|pencil in|make)\s+/;
-const CAL_TARGET = /\s+(?:to|on|in|into|onto)\s+(?:my|our|the)\s+(?:(personal|private|own|shared|team|lifeswitch|hq|joint|company|founders'?|business|work)\s+)?(?:google\s+)?calendar\b/d;
+const CAL_TARGET = /\s+(?:to|on|in|into|onto)\s+(?:my|our|the)\s+(?:(personal|private|own|shared|team|autoinherit|hq|joint|company|founders'?|business|work)\s+)?(?:google\s+)?calendar\b/d;
 
 /**
  * "Add my date on Thursday to my calendar", "put the Reno demo on the shared calendar Friday at 2",
@@ -248,8 +248,8 @@ const CANCEL = /^(?:cancel|stop|abort|never ?mind|halt|quiet|shush|silence|stop 
 const KILL_ON = /\b(?:(?:engage|activate|hit|trigger|throw|flip)\s+(?:the\s+)?kill ?switch|kill ?switch(?:\s+(?:on|now|engage))?$|emergency stop|halt everything|stop everything|shut (?:it )?all down)\b/;
 // Money questions about the brokerage account, never the Investor Council service ("is the investor council up" is a health check).
 const INVESTING = /\binvest(?:or|ing|ment)? (?:account|portfolio|balance|returns?)\b|\binvestments\b|\b(?:trading|brokerage|paper|alpaca|stock) (?:account|portfolio|balance)\b|how much (?:am i|are we|is (?:my|the) (?:\w+ )?(?:account|portfolio)) (?:up|down)\b|\bpercent(?:age)? (?:am i |are we |is it )?(?:up|down)\b|\bp ?(?:&|and|n) ?l\b|\bequity\b|\bmy (?:stocks|positions|holdings)\b|\baccount (?:balance|value)\b/;
-// LifeSwitch CRM numbers. "The first usable sales loop" stays a deadline.
-const SALES = /\bsales\b(?! loop)|\bpipeline\b|\bcrm (?:numbers|stats|metrics|update|report|status)\b|\bhow many (?:conversations|leads|pilots|firms)\b|\bconversation count\b|\bpaying (?:firms?|customers?|clients?)\b|\b(?:new|any) (?:website )?leads?\b|\b(?:able to|can) (?:you )?(?:access|see|read|reach)\b.*\b(?:crm|sales)\b|\bconnected to (?:the |my )?(?:crm|lifeswitch)\b|\b(?:see|view) my (?:actual |real |live )?sales\b/;
+// AutoInherit CRM numbers. "The first usable sales loop" stays a deadline.
+const SALES = /\bsales\b(?! loop)|\bpipeline\b|\bcrm (?:numbers|stats|metrics|update|report|status)\b|\bhow many (?:conversations|leads|pilots|firms)\b|\bconversation count\b|\bpaying (?:firms?|customers?|clients?)\b|\b(?:new|any) (?:website )?leads?\b|\b(?:able to|can) (?:you )?(?:access|see|read|reach)\b.*\b(?:crm|sales)\b|\bconnected to (?:the |my )?(?:crm|autoinherit)\b|\b(?:see|view) my (?:actual |real |live )?sales\b/;
 const KILL_OFF = /\b(?:(?:release|disengage|deactivate|reset|turn off|lift)\s+(?:the\s+)?kill ?switch|kill ?switch off|resume (?:all )?operations|all clear)\b/;
 // The playbook: tailored prompts, optionally for one venture ("what can I ask about GoMojo?").
 const PLAYBOOK = /^(?:(?:show me |open |give me |list )?(?:the |your |my )?(?:playbook|prompt library|prompts|example prompts)|what (?:can|should|could|do) i ask(?: you)?|(?:what|which) (?:questions|prompts|things) (?:can|should|could) i ask|suggest (?:some )?(?:questions|prompts|things to ask)|things to ask|what to ask)\b/;
@@ -449,7 +449,7 @@ export const CHECKOUT_INTENTS: ReadonlySet<IntentKind> = new Set(['diagnostic', 
 export const COMMAND_EXAMPLES: ReadonlyArray<{ say: string; kind: IntentKind; hint: string }> = [
   { say: 'Brief me', kind: 'brief', hint: 'Kill-criterion count, the next date, your co-founder and the code in three sentences' },
   { say: 'What should I focus on today?', kind: 'focus', hint: 'One action: open asks, new leads, pace, then the next step on file' },
-  { say: 'How are LifeSwitch sales?', kind: 'sales', hint: 'Live CRM numbers: conversations, pace, pilots, paying firms, stage moves' },
+  { say: 'How are AutoInherit sales?', kind: 'sales', hint: 'Live CRM numbers: conversations, pace, pilots, paying firms, stage moves' },
   { say: 'Any new leads?', kind: 'sales', hint: 'Website leads waiting in the CRM inbox' },
   { say: 'Tell Jansen the Reno firm wants a demo Thursday', kind: 'team_post', hint: 'Posts to the founders’ channel; he hears it if he is online' },
   { say: 'Ask Jansen to send the pilot terms', kind: 'team_post', hint: 'An ask: it stays open on the board until someone marks it done' },
@@ -466,15 +466,15 @@ export const COMMAND_EXAMPLES: ReadonlyArray<{ say: string; kind: IntentKind; hi
   { say: 'Add my date on Thursday at 7 to my calendar', kind: 'calendar_add', hint: 'Adds it to your personal Google Calendar once you authorize' },
   { say: 'Put the Reno demo on the shared calendar Friday at 2', kind: 'calendar_add', hint: 'The calendar you and your co-founder both see' },
   { say: 'Send me the digest', kind: 'digest', hint: 'The morning digest now, and a test of your phone notifications' },
-  { say: 'Refresh the LifeSwitch profile', kind: 'refresh_dossier', hint: 'Drafts the venture state from live data; you authorize it' },
+  { say: 'Refresh the AutoInherit profile', kind: 'refresh_dossier', hint: 'Drafts the venture state from live data; you authorize it' },
   { say: 'Off the record', kind: 'off_record', hint: 'Nothing you say is kept or learned until “back on the record”' },
   { say: 'Clean up your memory', kind: 'prune_memory', hint: 'Removes old conversation turns and stale brief echoes' },
-  { say: 'Status on LifeSwitch', kind: 'project_status', hint: 'Branch, last commit, planning position' },
+  { say: 'Status on AutoInherit', kind: 'project_status', hint: 'Branch, last commit, planning position' },
   { say: 'Should we make the attorney pilot free?', kind: 'counsel', hint: 'A verdict first, measured against your own deadlines and rules' },
-  { say: 'Research the launch checklist', kind: 'research', hint: 'Cited answer from the LifeSwitch documents' },
+  { say: 'Research the launch checklist', kind: 'research', hint: 'Cited answer from the AutoInherit documents' },
   { say: 'What do you remember about the kill criterion?', kind: 'memory_search', hint: 'Hybrid BM25 + vector recall' },
   { say: 'Remember that the Reno firm prefers mornings', kind: 'remember', hint: 'A shared note both founders’ J.A.R.V.I.S. know' },
-  { say: 'Review the uncommitted changes in LifeSwitch', kind: 'review_changes', hint: 'Read-only diff review (on the Mac with the checkout)' },
-  { say: 'Run the LifeSwitch tests', kind: 'run_tests', hint: 'Executes code, so it asks for authorization (Mac only)' },
-  { say: 'What can I ask?', kind: 'playbook', hint: 'The LifeSwitch playbook on the panel' },
+  { say: 'Review the uncommitted changes in AutoInherit', kind: 'review_changes', hint: 'Read-only diff review (on the Mac with the checkout)' },
+  { say: 'Run the AutoInherit tests', kind: 'run_tests', hint: 'Executes code, so it asks for authorization (Mac only)' },
+  { say: 'What can I ask?', kind: 'playbook', hint: 'The AutoInherit playbook on the panel' },
 ];

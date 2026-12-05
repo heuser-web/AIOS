@@ -74,7 +74,7 @@ export const SystemStatusSchema = z.object({
       overdue: z.number(),
       alwaysOn: z.boolean(),
       calendar: z.boolean(),
-      /** Connected calendars, by name only ("Google · shared “LifeSwitch HQ”"). */
+      /** Connected calendars, by name only ("Google · shared “AutoInherit HQ”"). */
       calendars: z.array(z.string()).default([]),
       push: z.array(z.object({ id: z.string(), label: z.string(), trust: z.enum(['private', 'third-party']) })),
     })

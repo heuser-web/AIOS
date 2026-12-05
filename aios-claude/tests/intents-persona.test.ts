@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isApprovalUtterance, isDenialUtterance, normalizeUtterance, parseIntent } from '@aios/agents/intents';
 import { enforceVocalBrevity, splitSentences, toSpeech } from '@aios/agents/persona';
 
-const projects: Record<string, string> = { lifeswitch: 'lifeswitch', 'life switch': 'lifeswitch', crm: 'lifeswitch', gomojo: 'gomojo', 'go mojo': 'gomojo', roblox: 'roblox', 'investor council': 'goinvesting' };
+const projects: Record<string, string> = { autoinherit: 'autoinherit', 'auto inherit': 'autoinherit', crm: 'autoinherit', gomojo: 'gomojo', 'go mojo': 'gomojo', roblox: 'roblox', 'investor council': 'goinvesting' };
 const findProject = (text: string) => Object.entries(projects).find(([name]) => text.toLowerCase().includes(name))?.[1];
 const parse = (text: string) => parseIntent(text, { findProject });
 
@@ -13,19 +13,19 @@ describe('command grammar', () => {
     ["what's the status?", { kind: 'brief' }],
     ['Status on GoMojo', { kind: 'project_status', project: 'gomojo' }],
     ["What's next for Go Mojo?", { kind: 'project_status', project: 'gomojo' }],
-    ['LifeSwitch', { kind: 'project_status', project: 'lifeswitch' }],
+    ['AutoInherit', { kind: 'project_status', project: 'autoinherit' }],
     ['What should I focus on today?', { kind: 'focus' }],
     ['deadlines', { kind: 'deadlines' }],
     ['How many days until the kill criterion?', { kind: 'deadlines' }],
     ['Run the demo', { kind: 'diagnostic' }],
     ['Apply the patch to the demo app', { kind: 'apply_patch' }],
     ['Is the investor council up?', { kind: 'services' }],
-    ['Check env drift in LifeSwitch', { kind: 'env_drift', project: 'lifeswitch' }],
+    ['Check env drift in AutoInherit', { kind: 'env_drift', project: 'autoinherit' }],
     ['Review the uncommitted changes in GoMojo', { kind: 'review_changes', project: 'gomojo' }],
     ['How should I commit the Roblox kit?', { kind: 'commit_plan', project: 'roblox' }],
-    ['Run the LifeSwitch tests', { kind: 'run_tests', project: 'lifeswitch' }],
-    ['Apply the patch to LifeSwitch', { kind: 'apply_patch', project: 'lifeswitch' }],
-    ['Research the CRM AI provider decision', { kind: 'research', query: 'the CRM AI provider decision', project: 'lifeswitch' }],
+    ['Run the AutoInherit tests', { kind: 'run_tests', project: 'autoinherit' }],
+    ['Apply the patch to AutoInherit', { kind: 'apply_patch', project: 'autoinherit' }],
+    ['Research the CRM AI provider decision', { kind: 'research', query: 'the CRM AI provider decision', project: 'autoinherit' }],
     ['What do you remember about the kill criterion?', { kind: 'memory_search', query: 'the kill criterion' }],
     ['Remember that Reno launches after Vegas', { kind: 'remember', note: 'Reno launches after Vegas' }],
     ['Forget that Reno launches after Vegas', { kind: 'forget', query: 'Reno launches after Vegas' }],
@@ -81,8 +81,8 @@ describe('vocal brevity law', () => {
   });
 
   it('pronounces identifiers, dates and project names', () => {
-    expect(toSpeech('Set CRM_AI_PROVIDER and ANTHROPIC_API_KEY by 2026-12-14 for LifeSwitch in IS101')).toBe(
-      'Set C.R.M. A.I. provider and anthropic A.P.I. key by December 14, 2026 for Life Switch in I.S. one-oh-one',
+    expect(toSpeech('Set CRM_AI_PROVIDER and ANTHROPIC_API_KEY by 2026-12-14 for AutoInherit in IS101')).toBe(
+      'Set C.R.M. A.I. provider and anthropic A.P.I. key by December 14, 2026 for Auto Inherit in I.S. one-oh-one',
     );
   });
 });

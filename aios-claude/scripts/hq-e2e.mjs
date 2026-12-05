@@ -172,7 +172,7 @@ try {
   await nav(jansen.page, 'Conversation').click();
   await roman.page.waitForFunction(() => [...document.querySelector('[aria-label="Founders"]').children].some((el) => el.textContent.includes('Jansen') && el.textContent.includes('Online')));
   check('Roman sees Jansen online in the roster', true);
-  const crmLink = roman.page.getByRole('link', { name: 'Open LifeSwitch CRM' });
+  const crmLink = roman.page.getByRole('link', { name: 'Open AutoInherit CRM' });
   check('CRM entry opens the configured HTTPS site', (await crmLink.getAttribute('href')) === (process.env.HQ_CRM_URL ?? 'https://crm.example.test/crm'));
 
   await post(roman.page, idea, 'Idea');

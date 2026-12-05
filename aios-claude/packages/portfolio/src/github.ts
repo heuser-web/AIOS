@@ -151,7 +151,7 @@ export class GithubMirror {
   private headers(accept: string): HeadersInit {
     return {
       accept,
-      'user-agent': 'aios-lifeswitch-hq',
+      'user-agent': 'aios-autoinherit-hq',
       'x-github-api-version': '2022-11-28',
       ...(this.options.token ? { authorization: `Bearer ${this.options.token}` } : {}),
     };

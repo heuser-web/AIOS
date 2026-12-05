@@ -1,6 +1,6 @@
-# LifeSwitch HQ on Render
+# AutoInherit HQ on Render
 
-The shared workspace lives in `heuser-web/AIOS`, branch `codex/lifeswitch-founder-workspace`. The CRM lives in the separate `heuser-web/LifeSwitch` repository. Deploying HQ does not deploy the CRM or create CRM memberships.
+The shared workspace lives in `heuser-web/AIOS`, branch `autoinherit-hq`. The CRM lives in the separate `heuser-web/LifeSwitch` repository. Deploying HQ does not deploy the CRM or create CRM memberships.
 
 ## What this release adds
 
@@ -10,13 +10,13 @@ Roman and Jansen each sign in with their own access code. Each account has edita
 
 In Render, find the existing service for `heuser-web/LifeSwitch`. Confirm its deployed branch contains the CRM and its current commit has passed that repository’s release checks. Do not deploy an older `main` over a newer CRM release blindly.
 
-Open its public HTTPS URL, sign in separately as each founder, and verify `/crm`. The existing configured `lifeswitch` database was checked on October 21, 2026: Roman and Jansen already have active owner memberships. Verify that the deployed CRM uses this same intended database before relying on those accounts. Do not create duplicate memberships by email.
+Open its public HTTPS URL, sign in separately as each founder, and verify `/crm`. The existing configured `autoinherit` database was checked on October 21, 2026: Roman and Jansen already have active owner memberships. Verify that the deployed CRM uses this same intended database before relying on those accounts. Do not create duplicate memberships by email.
 
 In CRM → Settings → Team, create or retrieve a sales feed through the existing account flow. The feed supplied to HQ must start with the public HTTPS origin, never localhost. Its complete URL is a credential; enter it only as a server environment variable.
 
 ## 2. Create or update HQ
 
-Use the root `render.yaml` Blueprint from `heuser-web/AIOS`, branch `codex/lifeswitch-founder-workspace`. Reuse an existing HQ service if one exists. The build is `npm ci && npm run build`, root directory `aios-claude`, start command `npm run start:hosted`, health path `/api/health`.
+Use the root `render.yaml` Blueprint from `heuser-web/AIOS`, branch `autoinherit-hq`. Reuse an existing HQ service if one exists. The build is `npm ci && npm run build`, root directory `aios-claude`, start command `npm run start:hosted`, health path `/api/health`.
 
 The blueprint retains the Free instance default. Free services sleep after 15 idle minutes and can take about a minute to resume. For the everyday experience requested here, choose an always-on paid instance after reviewing the cost in Render. This release does not automatically upgrade billing. [Render’s free-instance limitations](https://render.com/docs/free).
 
@@ -29,10 +29,10 @@ Set these in Render’s environment panel:
 | `AIOS_ACCESS_ROMAN` | Roman’s unique 10+ character access code |
 | `AIOS_ACCESS_JANSEN` | Jansen’s different 10+ character access code |
 | `AIOS_MONGODB_URI` | Database connection for HQ only |
-| `AIOS_MONGODB_DB=lifeswitch_hq` | Separate HQ database; never the vault database |
-| `LIFESWITCH_CRM_URL` | Public CRM URL ending in `/crm` |
-| `LIFESWITCH_SALES_FEED_URL` | Private public-HTTPS sales feed URL |
-| `GITHUB_TOKEN` | Fine-grained read-only access to the LifeSwitch repository |
+| `AIOS_MONGODB_DB=autoinherit_hq` | Separate HQ database; never the vault database |
+| `AUTOINHERIT_CRM_URL` | Public CRM URL ending in `/crm` |
+| `AUTOINHERIT_SALES_FEED_URL` | Private public-HTTPS sales feed URL |
+| `GITHUB_TOKEN` | Fine-grained read-only access to the AutoInherit repository |
 | `OPENAI_API_KEY` | Jarvis’s open-ended reasoning (the Blueprint selects OpenAI `o3-mini`); messages work without it. For live lookups instead, set `AIOS_CLOUD_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` |
 | `AIOS_GOOGLE_*` | Optional: the personal and shared Google calendars. On Roman's Mac, `npm run calendar:connect -- --print-env` prints the values |
 
@@ -80,7 +80,7 @@ Both founders can run the full AIOS on their own laptop, linked to the HQ so the
 
 ```sh
 git clone https://github.com/heuser-web/AIOS.git && cd AIOS/aios-claude
-git checkout codex/lifeswitch-founder-workspace
+git checkout autoinherit-hq
 npm install
 cp .env.example apps/web/.env.local   # then fill it in
 npm run jarvis                          # http://127.0.0.1:3330

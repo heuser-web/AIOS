@@ -30,11 +30,11 @@ const MEMBERS = [
 const valueOf = (cookie: string) => cookie.split(';')[0]!.split('=').slice(1).join('=');
 
 function request(path: string, init: { cookie?: string; token?: string; origin?: string; host?: string } = {}): Request {
-  const headers = new Headers({ host: init.host ?? 'lifeswitch-hq.onrender.com' });
+  const headers = new Headers({ host: init.host ?? 'autoinherit-hq.onrender.com' });
   if (init.cookie) headers.set('cookie', `${auth.SESSION_COOKIE}=${init.cookie}`);
   if (init.token) headers.set('x-aios-token', init.token);
   if (init.origin) headers.set('origin', init.origin);
-  return new Request(`https://lifeswitch-hq.onrender.com${path}`, { headers });
+  return new Request(`https://autoinherit-hq.onrender.com${path}`, { headers });
 }
 
 describe('access codes', () => {
@@ -113,7 +113,7 @@ describe('hosted guard', () => {
     expect(security.guard(request('/api/system', { cookie: value }))?.status).toBe(403);
     expect(security.guard(request('/api/system', { cookie: value, token: 'stale' }))?.status).toBe(403);
     expect(security.guard(request('/api/system', { cookie: value, token, origin: 'https://evil.example' }))?.status).toBe(403);
-    expect(security.guard(request('/api/system', { cookie: value, token, origin: 'https://lifeswitch-hq.onrender.com' }))).toBeNull();
+    expect(security.guard(request('/api/system', { cookie: value, token, origin: 'https://autoinherit-hq.onrender.com' }))).toBeNull();
     // Another founder's token does not fit this cookie.
     const other = auth.readSessionCookie(valueOf(auth.sessionCookie('jansen', true)))!;
     expect(security.guard(request('/api/system', { cookie: value, token: auth.apiToken(other) }))?.status).toBe(403);

@@ -25,7 +25,7 @@ export function deterministicState(live: string, today: string): string {
 }
 
 /**
- * "Refresh the LifeSwitch profile": drafts a new State paragraph from live data (the model writes
+ * "Refresh the AutoInherit profile": drafts a new State paragraph from live data (the model writes
  * it when one is online, else it is assembled from the facts), shows old and new on the panel,
  * and changes nothing until the owner authorizes — the model's own facts are at stake.
  */

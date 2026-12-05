@@ -207,6 +207,16 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   for (const actor of [null, ...(config.team?.members.map((member) => member.id) ?? [])]) {
     for (const record of memory.list({ tier: 'working', actor }).slice(24)) memory.remove(record.id);
   }
+  // A renamed project keeps its history: memories filed under a former id move to the current one.
+  const renames = config.projects.flatMap((p) => p.formerIds.map((from) => ({ from, to: p.id })));
+  let movedMemories = 0;
+  for (const { from, to } of renames) {
+    for (const record of memory.list({}).filter((r) => r.project === from)) {
+      memory.upsert({ ...record, project: to });
+      movedMemories += 1;
+    }
+  }
+  if (movedMemories) memory.save();
   const seeds = seedMemories(memory, portfolio);
   let archival = ingestArchival(memory, portfolio);
   void memory.warmSemantic();
@@ -232,6 +242,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   };
   // What AIOS keeps over time, and how it reaches the owner when no HUD is open.
   const ledger = new LedgerStore(join(dataDir, 'ledger.json'));
+  for (const { from, to } of renames) ledger.renameProject(from, to);
   const commitments = new CommitmentStore(join(dataDir, 'commitments.json'));
   const dossiers = new DossierStore(join(dataDir, 'dossier-overrides.json'));
   // Google Calendar (npm run calendar:connect writes .aios/google-calendar.json; AIOS_GOOGLE_* env wins, for the hosted HQ).
@@ -297,7 +308,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   const routines: RoutineDefinition[] = [
     {
       id: 'service-watch', title: 'Service watch', lobe: 'operations', intervalMs: 30_000, initialDelayMs: 1_500,
-      description: hosted ? 'Health-checks the services this server can reach every 30 s.' : 'Health-checks Ollama and the LifeSwitch dev server every 30 s.',
+      description: hosted ? 'Health-checks the services this server can reach every 30 s.' : 'Health-checks Ollama and the AutoInherit dev server every 30 s.',
       run: async () => {
         const list = await portfolio.services();
         if (!list.length) return { status: 'ok', summary: 'No services to watch from here', interrupts: [] };

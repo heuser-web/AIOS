@@ -46,9 +46,9 @@ describe('five-tier store', () => {
   it('filters by tier and project, explains ranks, and persists only chosen records', () => {
     const file = join(dir, 'memory.json');
     const store = new MemoryStore({ filePath: file, persist: (r) => r.tier === 'episodic' || r.tags.includes('user-note') });
-    store.upsert({ id: 's1', tier: 'semantic', text: 'The kill-criterion date is 2026-12-14.', project: 'lifeswitch', createdAt: 1 });
+    store.upsert({ id: 's1', tier: 'semantic', text: 'The kill-criterion date is 2026-12-14.', project: 'autoinherit', createdAt: 1 });
     store.upsert({ id: 'p1', tier: 'procedural', text: 'Never git add -A; stage explicit paths.', createdAt: 2 });
-    store.upsert({ id: 'e1', tier: 'episodic', text: 'Ran the LifeSwitch unit suite: 193 of 193 passed.', project: 'lifeswitch', createdAt: 3 });
+    store.upsert({ id: 'e1', tier: 'episodic', text: 'Ran the AutoInherit unit suite: 193 of 193 passed.', project: 'autoinherit', createdAt: 3 });
     store.upsert({ id: 'n1', tier: 'semantic', text: 'Reno launches after Vegas.', tags: ['user-note'], project: 'gomojo', createdAt: 4 });
     const hits = store.search('when is the kill criterion', { limit: 3 });
     expect(hits[0]?.record.id).toBe('s1');

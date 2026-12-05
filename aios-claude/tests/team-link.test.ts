@@ -28,7 +28,7 @@ const github: typeof fetch = async (input) => {
 function repoWithoutCheckout(): string {
   const dir = mkdtempSync(join(tmpdir(), 'aios-link-repo-'));
   const config = JSON.parse(readFileSync(join(__dirname, '..', 'aios.config.json'), 'utf8')) as { projects: Array<{ id: string; path: string }> };
-  config.projects.find((p) => p.id === 'lifeswitch')!.path = '/nonexistent/LifeSwitch';
+  config.projects.find((p) => p.id === 'autoinherit')!.path = '/nonexistent/AutoInherit';
   writeFileSync(join(dir, 'aios.config.json'), JSON.stringify(config));
   return dir;
 }

@@ -5,7 +5,7 @@ import { encodeWav, meterLevel, parseWav, resampleTo16k, WHISPER_RATE } from '@/
 import { freshVad, vadStep, type VadState } from '@/lib/jarvis/recorder';
 import { micErrorMessage, recognitionErrorMessage } from '@/lib/jarvis/voice-engine';
 
-const projects: Record<string, string> = { lifeswitch: 'lifeswitch', 'life switch': 'lifeswitch', gomojo: 'gomojo', 'go mojo': 'gomojo', roblox: 'roblox', 'investor council': 'goinvesting' };
+const projects: Record<string, string> = { autoinherit: 'autoinherit', 'auto inherit': 'autoinherit', gomojo: 'gomojo', 'go mojo': 'gomojo', roblox: 'roblox', 'investor council': 'goinvesting' };
 const findProject = (text: string) => Object.entries(projects).find(([name]) => text.toLowerCase().includes(name))?.[1];
 
 describe('speech vocabulary corrections', () => {
@@ -13,8 +13,8 @@ describe('speech vocabulary corrections', () => {
   it.each([
     ['Jarvis, breathe me.', 'Jarvis, brief me.', { kind: 'brief' }],
     ['Javis, brief me.', 'Jarvis, brief me.', { kind: 'brief' }],
-    ['Check ENV Drifting Life Switch.', 'Check env drift in LifeSwitch.', { kind: 'env_drift', project: 'lifeswitch' }],
-    ['Check ENV Drith in Life Switch.', 'Check env drift in LifeSwitch.', { kind: 'env_drift', project: 'lifeswitch' }],
+    ['Check ENV Drifting Auto Inherit.', 'Check env drift in AutoInherit.', { kind: 'env_drift', project: 'autoinherit' }],
+    ['Check ENV Drith in Auto Inherit.', 'Check env drift in AutoInherit.', { kind: 'env_drift', project: 'autoinherit' }],
     ['How should I commit the roadblocks kit?', 'How should I commit the Roblox kit?', { kind: 'commit_plan', project: 'roblox' }],
     ['Status on Gomorrah.', 'Status on GoMojo.', { kind: 'project_status', project: 'gomojo' }],
     ['Run the neuro diagnostic.', 'Run the neural diagnostic.', { kind: 'diagnostic' }],
@@ -32,7 +32,7 @@ describe('speech vocabulary corrections', () => {
   });
 
   it('leaves ordinary sentences alone and collapses a bare wake word', () => {
-    expect(correctTranscript('Run the LifeSwitch tests')).toBe('Run the LifeSwitch tests');
+    expect(correctTranscript('Run the AutoInherit tests')).toBe('Run the AutoInherit tests');
     expect(correctTranscript('What should I focus on today?')).toBe('What should I focus on today?');
     expect(correctTranscript('Jarvis.')).toBe('Jarvis');
   });

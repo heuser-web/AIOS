@@ -3,8 +3,8 @@
   "owner": "Roman",
   "callsign": "Boss",
   "team": {
-    "name": "LifeSwitch HQ",
-    "venture": "lifeswitch",
+    "name": "AutoInherit HQ",
+    "venture": "autoinherit",
     "local": "roman",
     "members": [
       {
@@ -34,8 +34,8 @@
   },
   "projects": [
     {
-      "id": "lifeswitch",
-      "name": "LifeSwitch",
+      "id": "autoinherit",
+      "name": "AutoInherit",
       "path": "~/TagDataLatest/TagData_fullstack",
       "tagline": "Digital estate vault · selling the /pro console to estate firms toward the Dec 14 kill criterion",
       "accent": "#D9BE79",
@@ -46,12 +46,15 @@
         "Tailwind v4"
       ],
       "aliases": [
-        "life switch",
-        "live switch",
-        "lifeswitch hq",
+        "auto inherit",
+        "auto-inherit",
+        "autoinherit hq",
         "the vault",
         "crm",
-        "the company"
+        "the company",
+        "lifeswitch",
+        "life switch",
+        "live switch"
       ],
       "docs": [
         "README.md",
@@ -96,13 +99,16 @@
         ]
       },
       "services": [
-        "lifeswitch-dev"
+        "autoinherit-dev"
       ],
       "pin": 1,
       "github": {
         "repo": "heuser-web/LifeSwitch",
         "branch": "CRM"
-      }
+      },
+      "formerIds": [
+        "lifeswitch"
+      ]
     },
     {
       "id": "tagdata2",
@@ -396,10 +402,10 @@
       "kind": "ollama"
     },
     {
-      "id": "lifeswitch-dev",
-      "name": "LifeSwitch dev server",
+      "id": "autoinherit-dev",
+      "name": "AutoInherit dev server",
       "url": "http://127.0.0.1:3000/",
-      "project": "lifeswitch",
+      "project": "autoinherit",
       "alertOnDown": false
     }
   ],
@@ -410,8 +416,8 @@
   },
   "feeds": {
     "sales": {
-      "project": "lifeswitch",
-      "urlEnv": "LIFESWITCH_SALES_FEED_URL"
+      "project": "autoinherit",
+      "urlEnv": "AUTOINHERIT_SALES_FEED_URL"
     }
   }
 }

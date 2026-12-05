@@ -10,7 +10,7 @@
  *   npm run calendar:connect -- --client ~/Downloads/client_secret_XXXX.json
  *   npm run calendar:connect -- --status          what is connected (no secrets)
  *   npm run calendar:connect -- --print-env       the AIOS_GOOGLE_* lines for the hosted HQ (contains the token)
- *   Options: --shared-name "LifeSwitch HQ"  --share-with jansen@example.com  --no-shared  --new-shared
+ *   Options: --shared-name "AutoInherit HQ"  --share-with jansen@example.com  --no-shared  --new-shared
  *
  * Needs a Google OAuth client of type "Desktop app" (see the instructions this prints when none is found).
  */

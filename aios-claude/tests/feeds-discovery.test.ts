@@ -179,7 +179,7 @@ describe('investing feed', () => {
 });
 
 const TOKEN = 'A'.repeat(43);
-const LINK = `https://lifeswitch.example/api/feeds/${TOKEN}/sales.json`;
+const LINK = `https://autoinherit.example/api/feeds/${TOKEN}/sales.json`;
 
 function salesFeed(over: Partial<SalesFeed> = {}): SalesFeed {
   return {
@@ -204,37 +204,37 @@ function salesFeed(over: Partial<SalesFeed> = {}): SalesFeed {
 }
 
 describe('sales feed', () => {
-  const feed = { project: 'lifeswitch', urlEnv: 'LIFESWITCH_SALES_FEED_URL' };
+  const feed = { project: 'autoinherit', urlEnv: 'AUTOINHERIT_SALES_FEED_URL' };
 
-  it('accepts only a LifeSwitch sales link', () => {
+  it('accepts only a AutoInherit sales link', () => {
     expect(isSalesFeedUrl(LINK)).toBe(true);
     expect(isSalesFeedUrl(`http://127.0.0.1:3000/api/feeds/${TOKEN}/sales.json`)).toBe(true);
-    expect(isSalesFeedUrl(`http://lifeswitch.example/api/feeds/${TOKEN}/sales.json`)).toBe(false);
-    expect(isSalesFeedUrl(`https://u:p@lifeswitch.example/api/feeds/${TOKEN}/sales.json`)).toBe(false);
-    expect(isSalesFeedUrl(`https://lifeswitch.example/api/feeds/${TOKEN}/calendar.ics`)).toBe(false);
-    expect(isSalesFeedUrl('https://lifeswitch.example/api/feeds/short/sales.json')).toBe(false);
+    expect(isSalesFeedUrl(`http://autoinherit.example/api/feeds/${TOKEN}/sales.json`)).toBe(false);
+    expect(isSalesFeedUrl(`https://u:p@autoinherit.example/api/feeds/${TOKEN}/sales.json`)).toBe(false);
+    expect(isSalesFeedUrl(`https://autoinherit.example/api/feeds/${TOKEN}/calendar.ics`)).toBe(false);
+    expect(isSalesFeedUrl('https://autoinherit.example/api/feeds/short/sales.json')).toBe(false);
   });
 
   it('explains a missing, malformed or revoked link without ever echoing it', async () => {
     expect((await readSalesFeed(feed, {})).detail).toContain('make one in the CRM');
-    expect((await readSalesFeed(feed, { LIFESWITCH_SALES_FEED_URL: 'https://evil.example/x' })).detail).toBe("LIFESWITCH_SALES_FEED_URL isn't a LifeSwitch sales link");
-    const revoked = await readSalesFeed(feed, { LIFESWITCH_SALES_FEED_URL: LINK }, { fetch: fakeFetch({}) });
+    expect((await readSalesFeed(feed, { AUTOINHERIT_SALES_FEED_URL: 'https://evil.example/x' })).detail).toBe("AUTOINHERIT_SALES_FEED_URL isn't a AutoInherit sales link");
+    const revoked = await readSalesFeed(feed, { AUTOINHERIT_SALES_FEED_URL: LINK }, { fetch: fakeFetch({}) });
     expect(revoked).toMatchObject({ ok: false, feed: null });
     expect(revoked.detail).toContain('turned off or replaced');
     expect(JSON.stringify(revoked)).not.toContain(TOKEN);
   });
 
   it('parses a version 1 payload', async () => {
-    const snap = await readSalesFeed(feed, { LIFESWITCH_SALES_FEED_URL: LINK }, { fetch: fakeFetch({ [LINK]: { body: salesFeed() } }) });
+    const snap = await readSalesFeed(feed, { AUTOINHERIT_SALES_FEED_URL: LINK }, { fetch: fakeFetch({ [LINK]: { body: salesFeed() } }) });
     expect(snap.ok).toBe(true);
     expect(snap.feed?.killCriterion.conversations.total).toBe(4);
-    const future = await readSalesFeed(feed, { LIFESWITCH_SALES_FEED_URL: LINK }, { fetch: fakeFetch({ [LINK]: { body: { ...salesFeed(), version: 2 } } }) });
+    const future = await readSalesFeed(feed, { AUTOINHERIT_SALES_FEED_URL: LINK }, { fetch: fakeFetch({ [LINK]: { body: { ...salesFeed(), version: 2 } } }) });
     expect(future.ok).toBe(false);
   });
 
   it('announces what changed since the last read, at most three at a time', () => {
     const seen = { moves: new Set([9]), conversations: 4, paying: 0, leads: 1 };
-    expect(salesInterrupts(salesFeed(), seen, 'LifeSwitch', 'Boss')).toEqual([]);
+    expect(salesInterrupts(salesFeed(), seen, 'AutoInherit', 'Boss')).toEqual([]);
     const later = salesFeed({
       killCriterion: { ...salesFeed().killCriterion, conversations: { ...salesFeed().killCriterion.conversations, total: 5 } },
       inbound: { newLeads: 3 },
@@ -244,14 +244,14 @@ describe('sales feed', () => {
         ...salesFeed().recentMoves,
       ],
     });
-    const out = salesInterrupts(later, seen, 'LifeSwitch', 'Boss');
+    const out = salesInterrupts(later, seen, 'AutoInherit', 'Boss');
     expect(out.map((i) => i.text)).toEqual([
-      'Contoso Wealth just moved to Conversation in LifeSwitch, logged by Founder B.',
+      'Contoso Wealth just moved to Conversation in AutoInherit, logged by Founder B.',
       "That's conversation 5 of 20 toward the kill criterion, Boss.",
-      '2 new website leads are waiting in the LifeSwitch inbox.',
+      '2 new website leads are waiting in the AutoInherit inbox.',
     ]);
     const paying = salesFeed({ killCriterion: { ...salesFeed().killCriterion, paying: { count: 1, target: 1, monthlyUsd: 99, firms: ['Northwind Estate Law'] } } });
-    expect(salesInterrupts(paying, seen, 'LifeSwitch', 'Boss')[0]?.text).toBe("Boss, LifeSwitch has a paying firm: Northwind Estate Law. That's 1 of 1.");
+    expect(salesInterrupts(paying, seen, 'AutoInherit', 'Boss')[0]?.text).toBe("Boss, AutoInherit has a paying firm: Northwind Estate Law. That's 1 of 1.");
   });
 });
 
@@ -284,10 +284,10 @@ describe('feeds in the portfolio snapshot', () => {
 
   it('speaks both in one brief sentence', () => {
     const inv = { project: 'goinvesting', ok: true, checkedAt: 0, equity: 118960.6, lastEquity: 118896.61, cash: 1, dayPl: 63.99, dayPlPct: 0.054, startingEquity: 100_000, totalPl: 18960.6, totalPlPct: 18.961, positions: [] };
-    expect(feedsSentence({ investing: inv, sales: { project: 'lifeswitch', ok: true, checkedAt: 0, feed: salesFeed() } }, 'LifeSwitch')).toBe(
-      'The investor account is up 18.96% since the $100,000 start, and up 0.05% today; LifeSwitch has 4 of 20 conversations with 57 days to the kill criterion.',
+    expect(feedsSentence({ investing: inv, sales: { project: 'autoinherit', ok: true, checkedAt: 0, feed: salesFeed() } }, 'AutoInherit')).toBe(
+      'The investor account is up 18.96% since the $100,000 start, and up 0.05% today; AutoInherit has 4 of 20 conversations with 57 days to the kill criterion.',
     );
-    expect(feedsSentence({ investing: { ...inv, ok: false }, sales: null }, 'LifeSwitch')).toBe('');
+    expect(feedsSentence({ investing: { ...inv, ok: false }, sales: null }, 'AutoInherit')).toBe('');
     expect(money(-12.5)).toBe('-$12.50');
     expect(percent(-0.054)).toBe('0.05%');
   });
@@ -296,7 +296,7 @@ describe('feeds in the portfolio snapshot', () => {
 describe('money and sales commands', () => {
   const findProject = (text: string) => {
     if (/\binvestor council\b|\bgoinvesting\b|\btrading\b/.test(text)) return 'goinvesting';
-    if (/\blife ?switch\b|\bcrm\b/.test(text)) return 'lifeswitch';
+    if (/\bauto ?inherit\b|\bcrm\b/.test(text)) return 'autoinherit';
     return undefined;
   };
   const kind = (text: string) => parseIntent(text, { findProject }).kind;
@@ -308,19 +308,19 @@ describe('money and sales commands', () => {
     ['how are my investments', 'investing'],
     ["what's my P and L", 'investing'],
     ['show me my positions', 'investing'],
-    ['How are LifeSwitch sales?', 'sales'],
+    ['How are AutoInherit sales?', 'sales'],
     ['sales update', 'sales'],
     ['show me the pipeline', 'sales'],
     ['how many conversations do we have', 'sales'],
     ['any new leads?', 'sales'],
     ['CRM numbers', 'sales'],
-    ['Are you finally able to access my LifeSwitch CRM?', 'sales'],
+    ['Are you finally able to access my AutoInherit CRM?', 'sales'],
     ['can you see my actual sales', 'sales'],
     ['is jarvis connected to the CRM', 'sales'],
     // Neighbours that must keep their meaning.
     ['is the investor council up', 'services'],
     ['status on the investor council', 'project_status'],
-    ['status on LifeSwitch', 'project_status'],
+    ['status on AutoInherit', 'project_status'],
     ['when is the first usable sales loop due', 'deadlines'],
     ['what do you remember about the kill criterion', 'memory_search'],
     ['research the CRM AI provider decision', 'research'],
@@ -353,7 +353,7 @@ describe('live feeds and discovery (read-only)', () => {
 });
 
 /** The real runtime on this machine: Cursor folders on the board, and the money questions answered by voice. */
-describe.skipIf(!existsSync(expandHome('~/TagDataLatest/TagData_fullstack')))('LifeSwitch HQ on the live config (read-only)', () => {
+describe.skipIf(!existsSync(expandHome('~/TagDataLatest/TagData_fullstack')))('AutoInherit HQ on the live config (read-only)', () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'aios-feeds-live-'));
   afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
   // No sales link in this env: the answer must say how to make one, not fail.
@@ -367,9 +367,9 @@ describe.skipIf(!existsSync(expandHome('~/TagDataLatest/TagData_fullstack')))('L
     return { said, events };
   }
 
-  it('watches LifeSwitch only: no Cursor folders, no investing watch, the sales watch on', () => {
+  it('watches AutoInherit only: no Cursor folders, no investing watch, the sales watch on', () => {
     expect(runtime.config.projects.some((p) => p.source === 'cursor')).toBe(false);
-    expect(runtime.portfolio.projects.map((p) => p.id)).toEqual(['lifeswitch']);
+    expect(runtime.portfolio.projects.map((p) => p.id)).toEqual(['autoinherit']);
     const ids = runtime.scheduler.list().map((r) => r.id);
     expect(ids).toContain('sales-watch');
     expect(ids).not.toContain('investing-watch');
@@ -381,18 +381,18 @@ describe.skipIf(!existsSync(expandHome('~/TagDataLatest/TagData_fullstack')))('L
   }, 20_000);
 
   it('explains how to connect sales when no link is set', async () => {
-    const { said, events } = await ask('How are LifeSwitch sales?');
-    expect(said).toBe("LifeSwitch isn't connected yet, Boss. Make a sales link in the CRM under Settings, Team, and paste it where the steps on screen say.");
+    const { said, events } = await ask('How are AutoInherit sales?');
+    expect(said).toBe("AutoInherit isn't connected yet, Boss. Make a sales link in the CRM under Settings, Team, and paste it where the steps on screen say.");
     const steps = events.find((e) => e.type === 'artifact') as { artifact?: { body: string } } | undefined;
-    expect(JSON.stringify(steps)).toContain('LIFESWITCH_SALES_FEED_URL=<the link>');
+    expect(JSON.stringify(steps)).toContain('AUTOINHERIT_SALES_FEED_URL=<the link>');
   });
 
-  it('briefs on LifeSwitch alone, from the kill criterion down', async () => {
+  it('briefs on AutoInherit alone, from the kill criterion down', async () => {
     const { said, events } = await ask('brief me');
-    expect(said).toMatch(/^Boss, (?:\d+|[a-z-]+) days? to LifeSwitch's kill criterion, and I can't count conversations until the sales link is connected\./);
+    expect(said).toMatch(/^Boss, (?:\d+|[a-z-]+) days? to AutoInherit's kill criterion, and I can't count conversations until the sales link is connected\./);
     expect(said).not.toMatch(/GoMojo|investor|Roblox|leads the board/i);
     const report = events.find((e) => e.type === 'artifact') as { artifact?: { title: string; body: string } } | undefined;
-    expect(report?.artifact?.title).toBe('LifeSwitch HQ — brief');
+    expect(report?.artifact?.title).toBe('AutoInherit HQ — brief');
     expect(report?.artifact?.body).toContain('Channel: 0 unread, 0 open asks waiting on you (from Jansen)');
   }, 30_000);
 });

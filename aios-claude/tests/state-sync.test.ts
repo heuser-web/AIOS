@@ -7,10 +7,10 @@ import { flushStateSync, startStateSync, stateDatabase, stopStateSync, storageRe
 
 describe('audit tail', () => {
   it('keeps newest whole lines within a byte cap, including multibyte text', () => {
-    const lines = Array.from({ length: 50 }, (_, i) => JSON.stringify({ n: i, text: '🌲 LifeSwitch' })).join('\n') + '\n';
+    const lines = Array.from({ length: 50 }, (_, i) => JSON.stringify({ n: i, text: '🌲 AutoInherit' })).join('\n') + '\n';
     const kept = tailLines(lines, 120);
     expect(Buffer.byteLength(kept)).toBeLessThanOrEqual(120);
-    expect(JSON.parse(kept.trim().split('\n').at(-1)!)).toEqual({ n: 49, text: '🌲 LifeSwitch' });
+    expect(JSON.parse(kept.trim().split('\n').at(-1)!)).toEqual({ n: 49, text: '🌲 AutoInherit' });
     expect(() => kept.trim().split('\n').forEach((line) => JSON.parse(line))).not.toThrow();
     expect(tailLines('short\n', 60)).toBe('short\n');
   });

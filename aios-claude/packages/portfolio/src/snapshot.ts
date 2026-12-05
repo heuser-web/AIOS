@@ -68,7 +68,7 @@ export class PortfolioService {
     return this.config.projects.find((p) => p.id === id);
   }
 
-  /** Matches spoken or typed names: "life switch", "gomojo", "the roblox kit". */
+  /** Matches spoken or typed names: "auto inherit", "gomojo", "the roblox kit". */
   findProject(text: string): ProjectConfig | undefined {
     return this.match(text, this.projects);
   }

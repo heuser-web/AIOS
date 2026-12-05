@@ -1,11 +1,11 @@
-# LifeSwitch HQ: the founders' AIOS (J.A.R.V.I.S.) on Render.
+# AutoInherit HQ: the founders' AIOS (J.A.R.V.I.S.) on Render.
 # Render ▸ New ▸ Blueprint ▸ pick this repository. Values marked `sync: false` are asked for
 # once in the dashboard and never live in git. Full steps: aios-claude/docs/HQ-DEPLOY.md.
 services:
   - type: web
-    name: lifeswitch-hq
+    name: autoinherit-hq
     runtime: node
-    branch: codex/lifeswitch-founder-workspace
+    branch: autoinherit-hq
     # Free spins down after 15 idle minutes (the first visit then takes about a minute);
     # shared messages are stored in MongoDB before confirmation. Choose starter for always-on.
     plan: free
@@ -22,7 +22,7 @@ services:
       # Whisper is off here; without this, npm ci on Linux downloads hundreds of MB of CUDA binaries.
       - key: ONNXRUNTIME_NODE_INSTALL_CUDA
         value: skip
-      # Hosted mode: sign-in, no shell, LifeSwitch read through GitHub.
+      # Hosted mode: sign-in, no shell, AutoInherit read through GitHub.
       - key: AIOS_HOSTED
         value: "1"
       - key: AIOS_SESSION_SECRET
@@ -32,21 +32,21 @@ services:
         sync: false
       - key: AIOS_ACCESS_JANSEN
         sync: false
-      # Durable state on a server without a disk: a database user limited to lifeswitch_hq.
+      # Durable state on a server without a disk: a database user limited to autoinherit_hq.
       - key: AIOS_MONGODB_URI
         sync: false
       - key: AIOS_MONGODB_DB
-        value: lifeswitch_hq
+        value: autoinherit_hq
       - key: AIOS_DATA_DIR
         value: /tmp/aios
       # Read-only fine-grained token for heuser-web/LifeSwitch (Contents, Metadata, Pull requests).
       - key: GITHUB_TOKEN
         sync: false
       # The public CRM URL (for example your existing service URL plus /crm).
-      - key: LIFESWITCH_CRM_URL
+      - key: AUTOINHERIT_CRM_URL
         sync: false
       # One founder's private sales link: CRM ▸ Settings ▸ Team ▸ Sales link.
-      - key: LIFESWITCH_SALES_FEED_URL
+      - key: AUTOINHERIT_SALES_FEED_URL
         sync: false
       # J.A.R.V.I.S.'s brain on a server is a cloud model (no Ollama here), capped per day.
       # OpenAI answers from context; to give answers live lookups instead, switch to
@@ -71,7 +71,7 @@ services:
         value: "off"
       - key: AIOS_WHISPER
         value: "off"
-      # Google Calendar (optional): personal + shared "LifeSwitch HQ". On Roman's Mac run
+      # Google Calendar (optional): personal + shared "AutoInherit HQ". On Roman's Mac run
       # `npm run calendar:connect -- --print-env` and paste the values; leave blank to skip.
       - key: AIOS_GOOGLE_CLIENT_ID
         sync: false
@@ -88,4 +88,4 @@ services:
       - key: AIOS_GOOGLE_TIME_ZONE
         value: America/Los_Angeles
       - key: AIOS_GOOGLE_SHARED_CALENDAR_NAME
-        value: LifeSwitch HQ
+        value: AutoInherit HQ

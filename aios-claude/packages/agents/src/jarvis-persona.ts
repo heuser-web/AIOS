@@ -178,7 +178,7 @@ const PRONUNCIATION: Array<[RegExp, string]> = [
   [/\bIS101\b/g, 'I.S. one-oh-one'],
   [/\bCRM\b/g, 'C.R.M.'],
   [/\bGoMojo\b/g, 'Go Mojo'],
-  [/\bLifeSwitch\b/g, 'Life Switch'],
+  [/\bAutoInherit\b/g, 'Auto Inherit'],
   [/\bLifeStyle\b/g, 'Life Style'],
   [/\bOllama\b/g, 'Oh-llama'],
   [/\bnpm\b/g, 'N.P.M.'],

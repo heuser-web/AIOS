@@ -24,7 +24,9 @@ const RULES: Array<[RegExp, string]> = [
   // Projects.
   [/\b(?:road ?blocks?|row ?blocks?|roblocks|rob ?lox|robloxs)\b/gi, 'Roblox'],
   [/\b(?:gomorrah|go ?mojo|gomo ?jo|go moho|gumojo|go mo jo)\b/gi, 'GoMojo'],
-  [/\b(?:life ?switch(?:es)?)\b/gi, 'LifeSwitch'],
+  // The venture's name, said as two words, and its former name (said out of habit).
+  [/\bauto[ -]?inherit(?:s)?\b/gi, 'AutoInherit'],
+  [/\b(?:life ?switch(?:es)?)\b/gi, 'AutoInherit'],
   [/\b(?:tag|tagged)\s?dat[ae]\s*(?:2(?:\.0)?|two|too|to)?(?:\s*(?:point|dot)\s*(?:oh|o|zero))?\b/gi, 'TagData2.0'],
   [/\b(?:life ?style)\b/gi, 'LifeStyle'],
   [/\b(?:i\.?\s?s\.?\s?(?:101|one oh one|one zero one))\b/gi, 'IS101'],

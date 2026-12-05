@@ -66,7 +66,7 @@ export function trackAdvice(env: RunEnv, answer: string, source: string, explici
   return { times: item.times };
 }
 
-/** "LifeSwitch" or "the portfolio", for plan step titles. */
+/** "AutoInherit" or "the portfolio", for plan step titles. */
 export function focusLabel(env: RunEnv, focus: readonly string[]): string {
   return focus.length ? focus.map((id) => projectName(env, id)).join(', ') : 'the portfolio';
 }

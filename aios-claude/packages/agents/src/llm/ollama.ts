@@ -34,7 +34,7 @@ export class OllamaProvider implements LlmProvider {
 
   /**
    * @param thinkFor the `think` value for a model: `false` for thinking-capable models
-   *   (a voice reply needs no visible reasoning — LifeSwitch's CRM runs gemma4 the same way),
+   *   (a voice reply needs no visible reasoning — AutoInherit's CRM runs gemma4 the same way),
    *   `'low'` for gpt-oss (which takes levels, not booleans), undefined otherwise.
    */
   constructor(private readonly host: string, private readonly thinkFor: (model: string) => boolean | 'low' | undefined = () => undefined) {}

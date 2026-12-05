@@ -7,7 +7,7 @@ import { HOSTED, readSessionCookie, SESSION_COOKIE, signInMembers } from '@/serv
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = { title: 'Sign in · LifeSwitch HQ' };
+export const metadata: Metadata = { title: 'Sign in · AutoInherit HQ' };
 
 /** The hosted HQ's front door: pick your name, type your access code. */
 export default async function LoginPage() {

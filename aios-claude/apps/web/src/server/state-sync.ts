@@ -69,10 +69,10 @@ async function run(options: StateSyncOptions): Promise<void> {
   const state: SyncState = { ready: false };
   holder.__aiosStorage = state;
   const { MongoClient } = await import('mongodb');
-  const client: MongoClient = new MongoClient(uri, { appName: 'lifeswitch-hq', serverSelectionTimeoutMS: 8_000 });
+  const client: MongoClient = new MongoClient(uri, { appName: 'autoinherit-hq', serverSelectionTimeoutMS: 8_000 });
   try {
     await client.connect();
-    const db = client.db(process.env.AIOS_MONGODB_DB ?? 'lifeswitch_hq');
+    const db = client.db(process.env.AIOS_MONGODB_DB ?? 'autoinherit_hq');
     const collection: Collection<StateDoc> = db.collection<StateDoc>('aios_state');
     const dir = dataDir();
     mkdirSync(dir, { recursive: true });

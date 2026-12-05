@@ -13,13 +13,13 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 | Plan my day | Today's ladder, pushiest item first | `focus` |
 | Deadlines | Sales loop, paid SKU, feature freeze and the kill criterion, read live from planning | `deadlines` |
 | How many days until the kill criterion? | The countdown, to the day | `deadlines` |
-| Is the LifeSwitch dev server up? | Health of the local dev server (on the Mac) | `services` |
+| Is the AutoInherit dev server up? | Health of the local dev server (on the Mac) | `services` |
 
 ## Sell
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
-| How are LifeSwitch sales? | Conversations, pace, pilots, paying firms and the latest stage moves from the CRM | `sales` |
+| How are AutoInherit sales? | Conversations, pace, pilots, paying firms and the latest stage moves from the CRM | `sales` |
 | How many conversations have we logged? | The count that decides December 14, with pace | `sales` |
 | What's in the pipeline? | Firms by stage: Lead, Contacted, Conversation, demo, Pilot, Paying | `sales` |
 | Any new leads? | Website leads waiting in the CRM inbox | `sales` |
@@ -35,7 +35,7 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 | Write a follow-up for a firm that went quiet after the demo | Two short paragraphs to paste into the CRM reply | `ask` |
 | What must be true before a firm pays us? | The checklist between a pilot and revenue | `ask` |
 | What does the pro console sell to a law firm? | The enterprise product in one breath | `ask` |
-| Walk me through the LifeSwitch pricing | $11 a month or $108 a year, the trial, and what Stripe must match | `ask` |
+| Walk me through the AutoInherit pricing | $11 a month or $108 a year, the trial, and what Stripe must match | `ask` |
 
 ## Customers & relationships
 
@@ -43,7 +43,7 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 |---|---|---|
 | Research the lead list | 114 researched firms: Nevada first, then the West Coast; how to read the confidence notes | `research` |
 | Research the wealth manager channel | Why RIAs are their own segment, cited | `research` |
-| Research the lawyer problem | What a law firm needs from LifeSwitch before it says yes | `research` |
+| Research the lawyer problem | What a law firm needs from AutoInherit before it says yes | `research` |
 | Who should we call first in Nevada? | Fit ranking from the lead research, in one answer | `ask` |
 | How do we keep leads to public business information only? | The lead rules: no scraping behind logins, no guessed emails | `ask` |
 | What did we decide about the attorney pilot? | Every pilot decision on file, cited | `research` |
@@ -73,17 +73,17 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 
 | Say | What J.A.R.V.I.S. does | Command |
 |---|---|---|
-| Status on LifeSwitch | Branch, last commit, pull requests and planning position | `project_status` · lifeswitch |
+| Status on AutoInherit | Branch, last commit, pull requests and planning position | `project_status` · autoinherit |
 | What shipped this week? | Commits on the tracked branch and open pull requests | `code_activity` |
 | Any open pull requests? | What is waiting for review on GitHub | `code_activity` |
 | Should we merge the CRM branch to main today? | The sales link is not live until it is; the trade-off, judged | `counsel` |
-| Review the uncommitted changes in LifeSwitch | Read-only diff review: credentials, conflict markers, debug output (on the Mac) | `review_changes` · lifeswitch |
-| How should I commit LifeSwitch? | Explicit-path staging plan, never git add -A (on the Mac) | `commit_plan` · lifeswitch |
-| Check env drift in LifeSwitch | Keys the code reads that .env.local.example never documents (on the Mac) | `env_drift` · lifeswitch |
-| Run the LifeSwitch tests | The unit suite, behind your authorization (on the Mac) | `run_tests` · lifeswitch |
-| Apply the patch to LifeSwitch | Writes the drafted env template patch after a second authorization (on the Mac) | `apply_patch` · lifeswitch |
+| Review the uncommitted changes in AutoInherit | Read-only diff review: credentials, conflict markers, debug output (on the Mac) | `review_changes` · autoinherit |
+| How should I commit AutoInherit? | Explicit-path staging plan, never git add -A (on the Mac) | `commit_plan` · autoinherit |
+| Check env drift in AutoInherit | Keys the code reads that .env.local.example never documents (on the Mac) | `env_drift` · autoinherit |
+| Run the AutoInherit tests | The unit suite, behind your authorization (on the Mac) | `run_tests` · autoinherit |
+| Apply the patch to AutoInherit | Writes the drafted env template patch after a second authorization (on the Mac) | `apply_patch` · autoinherit |
 | What's the risk of keeping Legacy in localStorage for the pilot? | A cleared cache loses an estate plan; the trade-off, judged | `counsel` |
-| Explain the two encryption layers in LifeSwitch | Envelope encryption at rest and zero-knowledge sealing in the browser | `ask` |
+| Explain the two encryption layers in AutoInherit | Envelope encryption at rest and zero-knowledge sealing in the browser | `ask` |
 | Summarize the CRM focus lock rules | One goal, three tasks a day, two-founder overrides | `ask` |
 | Research the Stripe webhook setup | The five events and the signing secret, from the launch checklist | `research` |
 | Research the launch checklist | Render, Atlas, Resend, Stripe and legal steps, cited by line | `research` |
@@ -101,7 +101,7 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 | Gut check: should the pilot be ten clients or five? | Pilot size against the attorney calendar | `counsel` |
 | Should we ship the will templates before a Nevada attorney reviews them? | The legal memo says no; hear it said plainly | `counsel` |
 | Is it time to stop coding and sell? | The CRM is built; what is left is customers | `counsel` |
-| Should AIOS get a feature before LifeSwitch gets a customer? | The tool in service of the company, not the other way round | `counsel` |
+| Should AIOS get a feature before AutoInherit gets a customer? | The tool in service of the company, not the other way round | `counsel` |
 
 ## Memory & research
 
@@ -111,7 +111,7 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 | Recall the CRM AI provider decision | Ollama in development, Claude in production | `memory_search` |
 | Remember that the attorney pilot is paid | Files a dated note both founders can later forget | `remember` |
 | Forget that the attorney pilot is paid | Removes the note and every turn that repeated it | `forget` |
-| What did we decide about the CRM AI provider? | From the CRM state file, cited | `research` · lifeswitch |
+| What did we decide about the CRM AI provider? | From the CRM state file, cited | `research` · autoinherit |
 | Why did we decide the will ships first? | The 2026-09-15 decision, cited | `research` |
 | Look up the CAN-SPAM requirements | What cold email must carry, from the compliance notes | `research` |
 | Find the focus lock rules | One goal each, three tasks a day, cited | `research` |
@@ -122,7 +122,7 @@ Every prompt below is parsed by the command grammar in a test, so each one works
 |---|---|---|
 | What can you do? | Capabilities card and every command | `help` |
 | Show me the playbook | Every tailored prompt on the panel | `playbook` |
-| Run the neural diagnostic | A real end-to-end run on LifeSwitch, stopping at the policy gate (on the Mac) | `diagnostic` |
+| Run the neural diagnostic | A real end-to-end run on AutoInherit, stopping at the policy gate (on the Mac) | `diagnostic` |
 | Engage the kill switch | Aborts running work, voids approvals, blocks execution | `kill` |
 | Release the kill switch | Releases the switch and resumes execution | `kill` |
 | Authorize | Approves the single pending card, bound to its argument hash | `approve` |

@@ -34,6 +34,8 @@ export const ProjectConfigSchema = z.object({
   pin: z.number().int().positive().optional(),
   /** Read through the GitHub API when `path` is not on this machine (the hosted team build). */
   github: GithubSourceSchema.optional(),
+  /** Ids this project had before a rename: AIOS moves their saved history to the current id at boot. */
+  formerIds: z.array(z.string().regex(/^[a-z0-9-]+$/)).default([]),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
@@ -298,7 +300,7 @@ export const SALES_STAGES = ['lead', 'contacted', 'conversation', 'demo', 'pilot
 const SalesStageSchema = z.enum(SALES_STAGES);
 export type SalesStage = z.infer<typeof SalesStageSchema>;
 
-/** LifeSwitch's private sales link, version 1 (lib/crm/sales-feed.ts in that repo). */
+/** AutoInherit's private sales link, version 1 (lib/crm/sales-feed.ts in that repo). */
 export const SalesFeedSchema = z.object({
   version: z.literal(1),
   generatedAt: z.string(),

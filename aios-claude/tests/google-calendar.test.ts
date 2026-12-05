@@ -92,9 +92,9 @@ function fakeGoogle(events: Record<string, unknown[]> = {}) {
 describe('Google Calendar client', () => {
   it('loads the connection from the file, with env winning (the hosted HQ)', () => {
     const file = join(dir, 'google-calendar.json');
-    writeFileSync(file, JSON.stringify({ clientId: 'cid', refreshToken: 'rt', account: 'roman@example.com', owner: 'roman', shared: { id: 'sh1', name: 'LifeSwitch HQ', sharedWith: ['jansen@example.com'] } }));
-    expect(loadGoogleCalendarConfig(file, {})).toMatchObject({ clientId: 'cid', refreshToken: 'rt', owner: 'roman', shared: { id: 'sh1', name: 'LifeSwitch HQ' } });
-    expect(loadGoogleCalendarConfig(file, { AIOS_GOOGLE_REFRESH_TOKEN: 'from-env', AIOS_GOOGLE_SHARED_CALENDAR_ID: 'sh2' })).toMatchObject({ refreshToken: 'from-env', shared: { id: 'sh2', name: 'LifeSwitch HQ' } });
+    writeFileSync(file, JSON.stringify({ clientId: 'cid', refreshToken: 'rt', account: 'roman@example.com', owner: 'roman', shared: { id: 'sh1', name: 'AutoInherit HQ', sharedWith: ['jansen@example.com'] } }));
+    expect(loadGoogleCalendarConfig(file, {})).toMatchObject({ clientId: 'cid', refreshToken: 'rt', owner: 'roman', shared: { id: 'sh1', name: 'AutoInherit HQ' } });
+    expect(loadGoogleCalendarConfig(file, { AIOS_GOOGLE_REFRESH_TOKEN: 'from-env', AIOS_GOOGLE_SHARED_CALENDAR_ID: 'sh2' })).toMatchObject({ refreshToken: 'from-env', shared: { id: 'sh2', name: 'AutoInherit HQ' } });
     expect(loadGoogleCalendarConfig(join(dir, 'missing.json'), {})).toBeNull();
   });
 
@@ -131,7 +131,7 @@ describe('Google Calendar client', () => {
     const post = google.calls.find((c) => c.method === 'POST' && c.url.includes('/events'));
     expect(post?.url).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=none');
     expect(post?.body).not.toHaveProperty('attendees');
-    expect(await client.createCalendar('LifeSwitch HQ', 'America/Los_Angeles')).toBe('shared-123@group.calendar.google.com');
+    expect(await client.createCalendar('AutoInherit HQ', 'America/Los_Angeles')).toBe('shared-123@group.calendar.google.com');
     await client.share('shared-123@group.calendar.google.com', 'jansen@example.com');
     const acl = google.calls.find((c) => c.url.includes('/acl'));
     expect(acl?.url).toContain('/calendars/shared-123%40group.calendar.google.com/acl?sendNotifications=true');

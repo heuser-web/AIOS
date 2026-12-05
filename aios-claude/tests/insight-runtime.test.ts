@@ -11,7 +11,7 @@ const members = spokenMembers([
   { id: 'roman', name: 'Roman', fullName: 'Roman Heuser', aliases: [] },
   { id: 'jansen', name: 'Jansen', aliases: ['jensen'] },
 ]);
-const parse = (text: string) => parseIntent(text, { members, now: FRIDAY, findProject: (t) => (/lifeswitch/i.test(t) ? 'lifeswitch' : undefined) });
+const parse = (text: string) => parseIntent(text, { members, now: FRIDAY, findProject: (t) => (/autoinherit/i.test(t) ? 'autoinherit' : undefined) });
 
 describe('grammar: commitments, momentum and hygiene', () => {
   it('files promises with dates, and leaves plans and questions alone', () => {
@@ -41,17 +41,17 @@ describe('grammar: commitments, momentum and hygiene', () => {
     expect(parse("what's on my calendar").kind).toBe('calendar');
     expect(parse('send me the digest').kind).toBe('digest');
     expect(parse('test notifications').kind).toBe('digest');
-    expect(parse('refresh the LifeSwitch profile')).toEqual({ kind: 'refresh_dossier', project: 'lifeswitch' });
+    expect(parse('refresh the AutoInherit profile')).toEqual({ kind: 'refresh_dossier', project: 'autoinherit' });
     expect(parse('off the record')).toEqual({ kind: 'off_record', engage: true });
     expect(parse("let's go back on the record")).toEqual({ kind: 'off_record', engage: false });
     expect(parse('clean up your memory').kind).toBe('prune_memory');
   });
 
   it('sends long questions and judgement calls to the model instead of a keyword command', () => {
-    const long = 'How many Claude sessions did I spend on LifeSwitch this week versus outreach, and is that the right split ten days from the kill criterion?';
+    const long = 'How many Claude sessions did I spend on AutoInherit this week versus outreach, and is that the right split ten days from the kill criterion?';
     expect(isOpenQuestion(long.toLowerCase(), true)).toBe(true);
     expect(parse(long).kind).toBe('counsel'); // "is that the right split" asks for judgement
-    expect(parse('What were the last five commit messages on LifeSwitch, and who wrote each of them?').kind).toBe('ask');
+    expect(parse('What were the last five commit messages on AutoInherit, and who wrote each of them?').kind).toBe('ask');
     expect(parse('What did Jansen post on the board, and what has he committed to the code this week?').kind).toBe('ask');
     expect(parse('Should I push the kill criterion date back a month?').kind).toBe('counsel');
     // Short commands keep working exactly as before.

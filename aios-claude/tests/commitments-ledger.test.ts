@@ -145,9 +145,9 @@ function salesFeed(total: number, touches: number, moves: SalesFeed['recentMoves
 function snapshot(feed: SalesFeed | null, git: { commits7d: number; ahead: number }, sessions7d = 12): PortfolioSnapshot {
   return {
     generatedAt: FRIDAY.getTime(), owner: 'Roman', callsign: 'Boss', services: [], deadlines: [],
-    feeds: { investing: null, sales: feed ? { project: 'lifeswitch', ok: true, checkedAt: FRIDAY.getTime(), feed } : null },
+    feeds: { investing: null, sales: feed ? { project: 'autoinherit', ok: true, checkedAt: FRIDAY.getTime(), feed } : null },
     projects: [{
-      id: 'lifeswitch', name: 'LifeSwitch', tagline: '', accent: '#00F0FF', stack: [], path: '~/x', exists: true, planning: [], hasTests: false, hasEnvCheck: false,
+      id: 'autoinherit', name: 'AutoInherit', tagline: '', accent: '#00F0FF', stack: [], path: '~/x', exists: true, planning: [], hasTests: false, hasEnvCheck: false,
       services: [], source: 'config', blockers: [], github: null,
       activity: { claudeSessions: 40, lastSessionAt: null, claudeSessions7d: sessions7d, cursorSessions: 0, lastCursorAt: null, lastTouchedAt: null, score: 1, rank: 1 },
       git: {
@@ -167,14 +167,14 @@ const members = [
 describe('ledger', () => {
   it('records one row per day, merging readings and keeping a day whole when a read fails', () => {
     const store = new LedgerStore(join(dir, 'ledger.json'));
-    const morning = ledgerRow({ now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(0, 1), { commits7d: 5, ahead: 38 }), ventures: ['lifeswitch'], members, messages: [] });
+    const morning = ledgerRow({ now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(0, 1), { commits7d: 5, ahead: 38 }), ventures: ['autoinherit'], members, messages: [] });
     store.record(morning);
     // The afternoon read had no sales link: the morning's sales numbers stay.
-    store.record(ledgerRow({ now: FRIDAY.getTime() + 5 * 3_600_000, snapshot: snapshot(null, { commits7d: 6, ahead: 40 }), ventures: ['lifeswitch'], members, messages: [] }));
+    store.record(ledgerRow({ now: FRIDAY.getTime() + 5 * 3_600_000, snapshot: snapshot(null, { commits7d: 6, ahead: 40 }), ventures: ['autoinherit'], members, messages: [] }));
     const rows = new LedgerStore(join(dir, 'ledger.json')).list();
     expect(rows).toHaveLength(1);
     expect(rows[0]?.sales?.conversations).toBe(0);
-    expect(rows[0]?.code?.lifeswitch?.mainAhead).toBe(40);
+    expect(rows[0]?.code?.autoinherit?.mainAhead).toBe(40);
     expect(rows[0]?.team?.roman?.commits7d).toBe(6);
     expect(rows[0]?.team?.jansen).toEqual({ posts7d: 0, lastPostAt: null, commits7d: 0, crmMoves: 0 });
   });
@@ -183,10 +183,10 @@ describe('ledger', () => {
     const day = (date: string, conversations: number, touchesTotal: number, mainAhead: number): LedgerRow => ({
       date, at: 0,
       sales: { conversations, target: 20, attorneys: conversations, advisors: 0, pilotBest: 0, pilotTarget: 10, paying: 0, payingTarget: 1, monthlyUsd: 0, touchesWeek: 0, touchesTotal, newLeads: 0, daysLeft: 10, behindBy: 10, pipeline: {} },
-      code: { lifeswitch: { branch: 'CRM', commits7d: 4, commits30d: 20, lastCommitAt: null, dirty: 0, mainAhead, claudeSessions: 30, claudeSessions7d: 8 } },
+      code: { autoinherit: { branch: 'CRM', commits7d: 4, commits30d: 20, lastCommitAt: null, dirty: 0, mainAhead, claudeSessions: 30, claudeSessions7d: 8 } },
     });
     const rows = [day('2026-11-20', 0, 25, 20), day('2026-11-22', 1, 28, 26), day('2026-11-27', 1, 30, 33), day('2026-12-02', 1, 30, 39)];
-    const trends = ledgerTrends(rows, { now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(1, 0), { commits7d: 9, ahead: 40 }, 14), ventures: ['lifeswitch'] });
+    const trends = ledgerTrends(rows, { now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(1, 0), { commits7d: 9, ahead: 40 }, 14), ventures: ['autoinherit'] });
     expect(trends.sales?.lastIncrease).toBe('2026-11-22');
     expect(trends.sales?.daysSinceIncrease).toBe(12);
     expect(trends.sales?.remaining).toBe(19);
@@ -201,13 +201,13 @@ describe('ledger', () => {
       { date: '2026-11-27', at: 0, sales: { conversations: 2, target: 20, attorneys: 2, advisors: 0, pilotBest: 0, pilotTarget: 10, paying: 0, payingTarget: 1, monthlyUsd: 0, touchesWeek: 3, touchesTotal: 30, newLeads: 0, daysLeft: 17, behindBy: 5, pipeline: {} } },
       { date: '2026-12-04', at: 0, calendar: { prospectToday: 1, prospectPast7d: 3, prospectNext7d: 2 } },
     ];
-    const trends = ledgerTrends(rows, { now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(2, 3), { commits7d: 1, ahead: 40 }), ventures: ['lifeswitch'] });
+    const trends = ledgerTrends(rows, { now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(2, 3), { commits7d: 1, ahead: 40 }), ventures: ['autoinherit'] });
     expect(trends.unloggedMeetings).toBe(3);
     expect(trendSentence(trends)).toMatch(/three outside meetings this past week, yet the CRM logged no new conversations/);
   });
 
   it('stays quiet when the target is met or there is nothing to compare', () => {
-    expect(trendSentence(ledgerTrends([], { now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(20, 9), { commits7d: 1, ahead: 0 }), ventures: ['lifeswitch'] }))).toBe('');
-    expect(trendSentence(ledgerTrends([], { now: FRIDAY.getTime(), snapshot: snapshot(null, { commits7d: 1, ahead: 0 }), ventures: ['lifeswitch'] }))).toBe('');
+    expect(trendSentence(ledgerTrends([], { now: FRIDAY.getTime(), snapshot: snapshot(salesFeed(20, 9), { commits7d: 1, ahead: 0 }), ventures: ['autoinherit'] }))).toBe('');
+    expect(trendSentence(ledgerTrends([], { now: FRIDAY.getTime(), snapshot: snapshot(null, { commits7d: 1, ahead: 0 }), ventures: ['autoinherit'] }))).toBe('');
   });
 });

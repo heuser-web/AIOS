@@ -151,7 +151,7 @@ export class Orchestrator {
         : `Back on the record, ${callsign}.`);
     }
 
-    // A parked venture gets a straight answer, not a LifeSwitch brief in disguise.
+    // A parked venture gets a straight answer, not a AutoInherit brief in disguise.
     const parked = PARKED_CHECK.has(intent.kind) ? portfolio.findArchived(request.text) : undefined;
     if (parked && !portfolio.findProject(request.text)) {
       const focus = projectName(this.deps, soleVenture(this.deps)) || 'the active venture';

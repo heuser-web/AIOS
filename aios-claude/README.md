@@ -1,8 +1,8 @@
-# AIOS · J.A.R.V.I.S. — LifeSwitch HQ
+# AIOS · J.A.R.V.I.S. — AutoInherit HQ
 
-**LifeSwitch HQ now opens directly into a shared founder workspace when hosted.** Roman and Jansen have independent profiles, personal Jarvis history, shared ideas, threaded replies, decisions, and assigned asks. Messages are stored in MongoDB before delivery is confirmed. See [the current deployment guide](docs/HQ-DEPLOY.md) for the two-service CRM + HQ release.
+**AutoInherit HQ now opens directly into a shared founder workspace when hosted.** Roman and Jansen have independent profiles, personal Jarvis history, shared ideas, threaded replies, decisions, and assigned asks. Messages are stored in MongoDB before delivery is confirmed. See [the current deployment guide](docs/HQ-DEPLOY.md) for the two-service CRM + HQ release.
 
-**As of 2026-10-19 this AIOS runs one company: LifeSwitch.** Every other venture is archived in
+**As of 2026-10-19 this AIOS runs one company: AutoInherit.** Every other venture is archived in
 [`aios.config.json`](aios.config.json) (kept for history, off every surface: no dossier, memory,
 rule or prompt about them reaches J.A.R.V.I.S. or the shared HQ; set `"archived": false` to bring
 one back). It is also built for **two founders**, Roman and Jansen:
@@ -12,12 +12,12 @@ one back). It is also built for **two founders**, Roman and Jansen:
   Roman to send the pilot terms”*, *“log a decision: the pilot is free for 60 days”*, *“any
   messages?”*, *“what does Jansen need from me?”*. A post reaches the other founder's HUD at
   once (toast, chime, read aloud); asks stay open until someone marks them done.
-- **A LifeSwitch brief and focus**: the kill-criterion count and pace first, then what your
+- **A AutoInherit brief and focus**: the kill-criterion count and pace first, then what your
   co-founder left you, then new leads or code. *“What should I focus on today?”* starts with
   asks waiting on you.
 - **Code as GitHub sees it**: *“what shipped this week?”*, *“any open pull requests?”*.
 - **Hosted on Render** for both founders (`AIOS_HOSTED=1`): a sign-in per founder, Claude as
-  the model, LifeSwitch read through GitHub, state backed up to MongoDB, and no git, npm or
+  the model, AutoInherit read through GitHub, state backed up to MongoDB, and no git, npm or
   shell at all. Your Mac links to it so both share one board and one set of notes. Step by
   step: **[docs/HQ-DEPLOY.md](docs/HQ-DEPLOY.md)**.
 
@@ -29,7 +29,7 @@ coding workers read and draft against your actual repositories, and anything tha
 or touches a repo stops at a crimson approval gate until you authorize it by voice or click.
 
 It reads your machine, not sample data. On first load it ranks your projects by how much you
-actually work on them (Claude Code sessions + commits + recency). Today that puts **LifeSwitch**
+actually work on them (Claude Code sessions + commits + recency). Today that puts **AutoInherit**
 first: 44 sessions, the CRM Sales Core complete, the first usable sales loop due 2026‑10‑24 and the kill‑criterion date on
 2026‑12‑14 — all read live from your GSD planning files.
 
@@ -69,11 +69,11 @@ Thinking mode was 7–44 s to first word, too slow for voice.
    turned off in Settings → Display, and `?boot=skip` skips it once.
 2. **Tap the mic** and say *“brief me”*. It stops listening when you pause; the brain fires
    and three sentences come back. (Or hold **Space**, speak, and let go. Or type it.)
-3. Press **Run neural diagnostic**. Watch it, for real, on LifeSwitch:
+3. Press **Run neural diagnostic**. Watch it, for real, on AutoInherit:
    rank projects → plan → hybrid memory recall (amber beams) → scan the code's env reads →
    draft a `.env.local.example` patch (live diff, right panel) → `git apply --check` →
    **policy gate**: the rings lock crimson.
-4. Say *“Jarvis, authorize”* or press **AUTHORIZE** — your 193-test LifeSwitch unit suite runs and streams into the trace.
+4. Say *“Jarvis, authorize”* or press **AUTHORIZE** — your 193-test AutoInherit unit suite runs and streams into the trace.
 5. Say *“apply the patch”* when you want it in the repo — that is a second, separate authorization.
 
 | Keys | |
@@ -100,7 +100,7 @@ only acts on phrases that start with “Jarvis”.
 - **Env drift → patch**: finds keys your code reads (`process.env.X`, aliases, destructuring,
   `import.meta.env`) that the template never documents, quotes the code comment that explains
   each one, writes a git-applicable patch into the AIOS outbox, and proves it applies.
-  On LifeSwitch it finds `CRM_AI_PROVIDER`, `CRM_AI_MODEL`, `ANTHROPIC_API_KEY`,
+  On AutoInherit it finds `CRM_AI_PROVIDER`, `CRM_AI_MODEL`, `ANTHROPIC_API_KEY`,
   `OPENAI_API_KEY`, `SIGNATURE_PROVIDER` and `AI_SORT_MODEL` — the CRM launch checklist tells
   you to set some of these, yet the template doesn't list them.
 - **Reviews and commit plans**: read-only diff review (credentials, conflict markers, debug
@@ -152,13 +152,13 @@ only acts on phrases that start with “Jarvis”.
   measured from `startingEquity` ($100,000, Alpaca's paper default; change it if you reset the
   account to another amount). Say *"how is my investor account doing?"*. The **Investing watch**
   routine speaks up when the day moves past 1, 2, 3 or 5%.
-- **LifeSwitch sales** (`feeds.sales`): live CRM numbers through LifeSwitch's private sales link —
+- **AutoInherit sales** (`feeds.sales`): live CRM numbers through AutoInherit's private sales link —
   conversations against the kill criterion and pace, the pipeline by stage, pilots, paying firms,
   new website leads and the last 14 days of stage moves. Counts and firm names only: no people,
   emails, phone numbers or notes. To connect it: in the CRM open **Settings ▸ Team ▸ Sales link**,
   press **Make my sales link**, and put the link in `apps/web/.env.local` as
-  `LIFESWITCH_SALES_FEED_URL` (it is shown once; **Make a new link** or **Turn off** kills the old
-  one at once). Say *"how are LifeSwitch sales?"*. The **Sales watch** routine announces stage
+  `AUTOINHERIT_SALES_FEED_URL` (it is shown once; **Make a new link** or **Turn off** kills the old
+  one at once). Say *"how are AutoInherit sales?"*. The **Sales watch** routine announces stage
   moves to Conversation, demo, Pilot, Paying or Lost, each new conversation, and new website leads.
   Firm names never go into model prompts; only the totals do.
 - Both show under **Apps ▸ Live numbers** in the HUD and in *"brief me"*.
@@ -181,7 +181,7 @@ flatter, and end with one action for today.
   buys, the stack, where it stands as of 2026-10-19, its north star, key dates, the hard rules you
   set, open questions, risks and how J.A.R.V.I.S. should push you on it. The ventures a question
   names get their full dossier in the model's context; the rest ride along as one line each.
-- **Grounded memory.** 87 curated facts (up from 36) about LifeSwitch, GoMojo and the Investor
+- **Grounded memory.** 87 curated facts (up from 36) about AutoInherit, GoMojo and the Investor
   Council, each re-verified at boot against the exact line of your own documents it came from.
 - **The playbook** (`docs/JARVIS-PLAYBOOK.md`, the **Playbook** tab in the left wing, and ⌘K): 141
   prompts tailored to your companies, filterable by venture and searchable. Every one is parsed by
@@ -215,7 +215,7 @@ before it answers, and speaks up when no HUD is open.
   criterion?”* is counsel, not the deadlines list).
 - **Live state beats the dossier**: every answer carries the venture's state computed now (branch
   and gap to main, planning position, dates passed and coming, the ledger, overdue promises,
-  repeated advice). The hand-written dossiers are labelled as such; *“refresh the LifeSwitch
+  repeated advice). The hand-written dossiers are labelled as such; *“refresh the AutoInherit
   profile”* drafts a new State paragraph from live data and applies it only after you authorize it
   (`dossier.update` is approval-gated). The dossier watch reminds you weekly once a profile is two
   weeks old.
@@ -326,7 +326,7 @@ every HUD reconnects, sees a new boot id and voids its approval cards, exactly a
 - **Projects / services**: [`aios.config.json`](aios.config.json) — paths, docs to index, GSD
   planning files, the one npm script AIOS may run per project, env template + scan dirs.
 - **Cursor discovery and live feeds**: `discovery` and `feeds` in the same file; the sales link
-  goes in `apps/web/.env.local` as `LIFESWITCH_SALES_FEED_URL`.
+  goes in `apps/web/.env.local` as `AUTOINHERIT_SALES_FEED_URL`.
 - **Optional keys**: copy [`.env.example`](.env.example) to `apps/web/.env.local`
   (Anthropic or OpenAI cloud route, ElevenLabs voice, OpenAI Realtime).
 - **Settings panel** (⚙): callsign (Boss, Sir, Ma'am, Chief, Captain, Roman or custom), macOS voice,

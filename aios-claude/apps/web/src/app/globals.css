@@ -4013,8 +4013,8 @@ button:disabled {
   font-weight: 700;
 }
 
-/* ── LifeSwitch HQ: the founders' board, the team chip, sign-in ───────────────
-   Brass is LifeSwitch's accent (aios.config.json); the HUD's cyan stays the system colour. */
+/* ── AutoInherit HQ: the founders' board, the team chip, sign-in ───────────────
+   Brass is AutoInherit's accent (aios.config.json); the HUD's cyan stays the system colour. */
 
 :root {
   --brass: #d9be79;

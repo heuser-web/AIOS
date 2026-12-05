@@ -127,11 +127,11 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
   });
 
   gateway.register({
-    name: 'sales.snapshot', title: 'Read the LifeSwitch sales link', tier: 'AUTO', risk: 'low',
-    description: "Kill-criterion progress, pipeline, pilots and recent stage moves from LifeSwitch's private sales link (counts and firm names only).",
+    name: 'sales.snapshot', title: 'Read the AutoInherit sales link', tier: 'AUTO', risk: 'low',
+    description: "Kill-criterion progress, pipeline, pilots and recent stage moves from AutoInherit's private sales link (counts and firm names only).",
     args: z.object({ force: z.boolean().default(false) }),
     // The link itself is a credential: it is read from the environment here and never appears in args or effects.
-    effects: () => ["Reads LifeSwitch's private sales link (read-only)"],
+    effects: () => ["Reads AutoInherit's private sales link (read-only)"],
     run: async ({ force }): Promise<SalesSnapshot | null> => portfolio.sales(force),
   });
 

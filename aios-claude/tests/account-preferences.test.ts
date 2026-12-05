@@ -14,7 +14,7 @@ describe('account-scoped browser preferences', () => {
     expect(getJarvis().settings.callsign).toBe('Boss');
     updateSettings({ callsign: 'Roman', voiceOutput: false });
     setMode('workbench');
-    setFocusedProject('lifeswitch');
+    setFocusedProject('autoinherit');
     loadSettings('Jansen', 'jansen');
     expect(getJarvis().settings.callsign).toBe('Jansen');
     expect(getJarvis().settings.voiceOutput).toBe(true);
@@ -25,7 +25,7 @@ describe('account-scoped browser preferences', () => {
     expect(getJarvis().settings.callsign).toBe('Roman');
     expect(getJarvis().settings.voiceOutput).toBe(false);
     expect(getJarvis().mode).toBe('workbench');
-    expect(getJarvis().focusedProjectId).toBe('lifeswitch');
+    expect(getJarvis().focusedProjectId).toBe('autoinherit');
     loadSettings('Boss');
   });
 

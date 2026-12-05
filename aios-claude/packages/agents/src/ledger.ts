@@ -81,6 +81,19 @@ export class LedgerStore {
     this.rows.sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  /** Moves a renamed project's history to its new id (code and nothing else is keyed by project). Returns rows changed. */
+  renameProject(from: string, to: string): number {
+    let changed = 0;
+    for (const row of this.rows) {
+      if (!row.code?.[from]) continue;
+      const { [from]: moved, ...rest } = row.code;
+      row.code = { ...rest, [to]: rest[to] ?? (moved as LedgerCode) };
+      changed += 1;
+    }
+    if (changed) writeJsonFile(this.file, this.rows);
+    return changed;
+  }
+
   /** Oldest first. */
   list(): LedgerRow[] {
     return this.rows.map((r) => ({ ...r }));

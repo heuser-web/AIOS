@@ -17,7 +17,7 @@ const MEMBERS: TeamMember[] = [
   { id: 'jansen', name: 'Jansen', fullName: 'Jansen Whistler', callsign: 'Jansen', role: 'Co-founder', aliases: ['jensen', 'janssen'] },
 ];
 const members = spokenMembers(MEMBERS);
-const parse = (text: string) => parseIntent(text, { members, findProject: (t) => (/life ?switch|\bcrm\b/i.test(t) ? 'lifeswitch' : undefined) });
+const parse = (text: string) => parseIntent(text, { members, findProject: (t) => (/auto ?inherit|\bcrm\b/i.test(t) ? 'autoinherit' : undefined) });
 
 describe('team grammar', () => {
   it.each([
@@ -54,12 +54,12 @@ describe('team grammar', () => {
   });
 
   it('never mistakes ordinary commands for messages', () => {
-    expect(parse('Tell me about LifeSwitch').kind).toBe('project_status');
+    expect(parse('Tell me about AutoInherit').kind).toBe('project_status');
     expect(parse('Let me know the deadlines').kind).toBe('deadlines');
     expect(parse('Any new leads?').kind).toBe('sales');
     expect(parse('What did we decide about the attorney pilot?').kind).toBe('research');
     expect(parse('We decided to make the pilot paid, should we raise the price?').kind).not.toBe('team_post');
-    expect(parse('What does a law firm need from LifeSwitch?').kind).toBe('ask');
+    expect(parse('What does a law firm need from AutoInherit?').kind).toBe('ask');
     expect(parse('Remember that the Reno firm prefers mornings').kind).toBe('remember');
     expect(parse('Ask about the pilot').kind).not.toBe('team_post');
   });
@@ -67,9 +67,9 @@ describe('team grammar', () => {
   it('routes code questions to GitHub activity, not to a diff review', () => {
     expect(parse('What shipped this week?').kind).toBe('code_activity');
     expect(parse('Any open pull requests?').kind).toBe('code_activity');
-    expect(parse('Latest commits on LifeSwitch')).toEqual({ kind: 'code_activity', project: 'lifeswitch' });
+    expect(parse('Latest commits on AutoInherit')).toEqual({ kind: 'code_activity', project: 'autoinherit' });
     expect(parse('What did Jansen push?').kind).toBe('code_activity');
-    expect(parse("What's changed in LifeSwitch?").kind).toBe('review_changes');
+    expect(parse("What's changed in AutoInherit?").kind).toBe('review_changes');
   });
 
   it('is off when no team is configured', () => {
@@ -141,7 +141,7 @@ describe('team store', () => {
 });
 
 describe('parked ventures', () => {
-  it('says an archived venture is parked instead of answering about LifeSwitch', async () => {
+  it('says an archived venture is parked instead of answering about AutoInherit', async () => {
     const { mkdtempSync: mk, rmSync: rm } = await import('node:fs');
     const { createRuntime, BrainEventSchema } = await import('@aios/agents');
     const dataDir = mk(join(tmpdir(), 'aios-parked-'));
@@ -156,7 +156,7 @@ describe('parked ventures', () => {
         }, new AbortController().signal);
         return said.join(' ');
       };
-      expect(await run('Status on GoMojo')).toBe('GoMojo is parked, Boss: this AIOS runs LifeSwitch only until you un-archive it in aios.config.json.');
+      expect(await run('Status on GoMojo')).toBe('GoMojo is parked, Boss: this AIOS runs AutoInherit only until you un-archive it in aios.config.json.');
       expect(await run('Review the uncommitted changes in the Roblox kit')).toMatch(/^Roblox NPC Kit is parked, Boss/);
       // A message that mentions a parked venture is still a message.
       expect(await run('Tell Jansen GoMojo is on hold')).toMatch(/^Sent to Jansen, Boss\./);

@@ -34,16 +34,16 @@ export interface Dossier {
 
 export const DOSSIERS: readonly Dossier[] = [
   {
-    id: 'lifeswitch',
-    name: 'LifeSwitch',
+    id: 'autoinherit',
+    name: 'AutoInherit',
     oneLiner: 'A digital estate vault and the switch that releases it, sold to estate-planning law firms through the /pro console; the CRM Sales Core exists to reach the December 14 kill criterion.',
     whatItIs:
-      'A consumer personal-data vault across eight life domains (Personal, Health, Employment, Finance, Insurance, Vehicle, Property, Education) with the LifeSwitch ID master QR (the shared data lives in the link, never on a server), Legacy estate allocation with fingerprinted beneficiary receipts, Requests (consent-gated data exchange), will and trust builders, and the Switch: a quorum + timer + veto release to a named fiduciary. Decision of 2026-09-15 by both founders: the will ships first, defined as the switch; the wallet (ID card, Requests, passes) is the vault\'s in-life mode and ships as features, not the headline. LifeSwitch never holds money.',
+      'A consumer personal-data vault across eight life domains (Personal, Health, Employment, Finance, Insurance, Vehicle, Property, Education) with the AutoInherit ID master QR (the shared data lives in the link, never on a server), Legacy estate allocation with fingerprinted beneficiary receipts, Requests (consent-gated data exchange), will and trust builders, and the Switch: a quorum + timer + veto release to a named fiduciary. Decision of 2026-09-15 by both founders: the will ships first, defined as the switch; the wallet (ID card, Requests, passes) is the vault\'s in-life mode and ships as features, not the headline. AutoInherit never holds money.',
     model:
       'Consumer subscription at $11.00 per month or $108.00 per year with a 7-day trial (the Stripe prices must match lib/marketing/plans.ts or checkout refuses to start). Enterprise: the /pro professional console sold to estate-planning law firms first and wealth advisors (RIAs) second, through a 10-client attorney pilot (free or paid still undecided) and then a paid SKU with a collection path, needed by about mid-November.',
     customers: 'Estate-planning law firms, Nevada first, then the West Coast (CA/AZ/UT/OR/WA), then US-wide; RIAs as their own segment; consumers through the marketing site. A researched seed list of 114 firms (public business information only) sits in the CRM research folder. Founders: Roman Heuser and Jansen Whistler, who share the CRM (one personal and one shared goal each, at most three tasks a day, overrides need both founders) and this HQ.',
     stack:
-      'Next.js 15 App Router, React 19, Tailwind v4 with the Heritage palette (forest #236149, brass #C9A961, paper #FBF9F5; Fraunces, Inter, JetBrains Mono; tokens only, never a raw hex), the API as Next route handlers over MongoDB Atlas (76-entity allowlist, GridFS attachments), AES-256-GCM envelope encryption plus browser-side zero-knowledge sealing of *Ciphertext fields, Render hosting on onrender.com until a domain exists (lifeswitch.co belongs to someone else), a local FLUX.1 Kontext signature sidecar, Ollama Smart Sort. Unit suite: 193 node:test tests; Playwright for E2E.',
+      'Next.js 15 App Router, React 19, Tailwind v4 with the Heritage palette (forest #236149, brass #C9A961, paper #FBF9F5; Fraunces, Inter, JetBrains Mono; tokens only, never a raw hex), the API as Next route handlers over MongoDB Atlas (76-entity allowlist, GridFS attachments), AES-256-GCM envelope encryption plus browser-side zero-knowledge sealing of *Ciphertext fields, Render hosting on onrender.com until a domain exists (autoinherit.test belongs to someone else), a local FLUX.1 Kontext signature sidecar, Ollama Smart Sort. Unit suite: 193 node:test tests; Playwright for E2E.',
     state:
       'As of 2026-10-19: CRM milestone v2.0 Sales Core, Phases 18–27, built and verified on 2026-10-09 (193/193 unit tests) and merged to main through pull request #3 the same day, so production has the CRM. Work continues on the CRM branch of github.com/heuser-web/LifeSwitch: the private sales link (the feed this HQ reads) landed there on 2026-10-19 and is two commits ahead of main, so production serves no sales link until CRM is merged again. The v1.0 vault roadmap still has phases 16–17 open from the UX seamlessness audit (no record could be edited and nothing could be searched). Next on file: the founders import the real lead list, grant production CRM membership, and set CRM_AI_PROVIDER=anthropic plus ANTHROPIC_API_KEY on Render.',
     northStar:
@@ -59,7 +59,7 @@ export const DOSSIERS: readonly Dossier[] = [
       'The CRM never reads vault content (either encryption layer, or zk1 values); it may read account-level facts only',
       'Leads use public business information only; no scraping behind logins, no guessed personal emails; cold email follows CAN-SPAM',
       'Shared-card data stays in the URL hash; *Ciphertext fields are never encodable into a public card',
-      'Never market LifeSwitch as replacing a government ID or as a legal will without counsel; will and trust templates need a Nevada attorney\'s review before real use',
+      'Never market AutoInherit as replacing a government ID or as a legal will without counsel; will and trust templates need a Nevada attorney\'s review before real use',
       'Deploy only a commit where the build and the unit suite pass; back up ENCRYPTION_MASTER_KEY in two places (losing it makes every vault unreadable)',
       'Team CRM data must never sit under a customer ownerId or be reachable through /api/[entity]',
       'Stage explicit paths; never git add -A',
@@ -197,7 +197,7 @@ export const DOSSIERS: readonly Dossier[] = [
     hardRules: ['The API key lives only in the proxy; never in a Script or a place file'],
     openQuestions: [],
     risks: ['Uncommitted work on main'],
-    stance: ['A side project: do not let it take hours from LifeSwitch selling or GoMojo monetization'],
+    stance: ['A side project: do not let it take hours from AutoInherit selling or GoMojo monetization'],
     sources: ['README.md'],
   },
   {
@@ -221,7 +221,7 @@ export const DOSSIERS: readonly Dossier[] = [
     ],
     stance: [
       'A shared repository: stage explicit paths, and never rewrite history or force-push without the collaborators',
-      'Distinct from LifeSwitch: "tagdata" means this repo, not the vault',
+      'Distinct from AutoInherit: "tagdata" means this repo, not the vault',
     ],
     sources: ['ARCHITECTURE_OVERVIEW.md', 'REMEDIATION_PLAN.md'],
   },
@@ -254,9 +254,9 @@ export const DOSSIERS: readonly Dossier[] = [
     northStar: 'A closet someone other than the owner actually fills.',
     keyDates: [],
     hardRules: [],
-    openQuestions: ['Does LifeStyle deserve time before LifeSwitch has a paying firm?'],
+    openQuestions: ['Does LifeStyle deserve time before AutoInherit has a paying firm?'],
     risks: ['Attention: a fourth consumer product competing with three live ventures'],
-    stance: ['Challenge any time spent here until the LifeSwitch kill criterion is decided'],
+    stance: ['Challenge any time spent here until the AutoInherit kill criterion is decided'],
     sources: ['README.md'],
   },
   {

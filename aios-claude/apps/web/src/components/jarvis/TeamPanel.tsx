@@ -70,7 +70,7 @@ export function TeamPanel({ filter = 'all', onAskJarvis }: { filter?: BoardFilte
       {matching.length > visibleCount && <li className={styles.loadEarlier}><button type="button" className={styles.textButton} onClick={() => setVisibleCount((n) => n + 60)}>Show earlier messages ({matching.length - visibleCount})</button></li>}
       {messages.length === 0 && <li className={styles.emptyBoard}>
         <span className={styles.emptyMark}><Sparkles size={25} /></span>
-        <h3>{search ? 'No matches yet' : filter === 'idea' ? 'Every next step starts with an idea.' : filter === 'decision' ? 'Keep your decisions in one place.' : filter === 'ask' ? 'A little clarity goes a long way.' : 'Build LifeSwitch, together.'}</h3>
+        <h3>{search ? 'No matches yet' : filter === 'idea' ? 'Every next step starts with an idea.' : filter === 'decision' ? 'Keep your decisions in one place.' : filter === 'ask' ? 'A little clarity goes a long way.' : 'Build AutoInherit, together.'}</h3>
         <p>{search ? 'Try another phrase or a founder’s name.' : 'Share a thought, leave an update or ask your co-founder for a hand. Jarvis will keep the context.'}</p>
       </li>}
       {messages.map((m) => {

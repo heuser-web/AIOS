@@ -44,7 +44,7 @@ const members = spokenMembers(config.team.members);
 const parse = (text: string) => parseIntent(text, { findProject, members });
 
 describe('playbook', () => {
-  it('has well over seventy unique LifeSwitch prompts across every category', () => {
+  it('has well over seventy unique AutoInherit prompts across every category', () => {
     const says = PLAYBOOK.map((p) => p.say);
     expect(says.length).toBeGreaterThan(70);
     expect(new Set(says.map((s) => s.toLowerCase())).size).toBe(says.length);
@@ -62,8 +62,8 @@ describe('playbook', () => {
     for (const example of COMMAND_EXAMPLES) expect(parse(example.say).kind).toBe(example.kind);
   });
 
-  it('is LifeSwitch-only: nothing about an archived venture ships to the shared HQ', () => {
-    expect(playbookFor('lifeswitch')).toHaveLength(PLAYBOOK.length);
+  it('is AutoInherit-only: nothing about an archived venture ships to the shared HQ', () => {
+    expect(playbookFor('autoinherit')).toHaveLength(PLAYBOOK.length);
     const text = PLAYBOOK.map((p) => `${p.say} ${p.why}`).join(' ').toLowerCase();
     for (const word of ['gomojo', 'romey', 'investor council', 'alpaca', 'roblox', 'cleo', 'reno launch', 'tagdata']) expect(text).not.toContain(word);
     for (const example of COMMAND_EXAMPLES) expect(`${example.say} ${example.hint}`.toLowerCase()).not.toMatch(/gomojo|roblox|investor|cleo/);
@@ -79,14 +79,14 @@ describe('playbook', () => {
 
 describe('counsel grammar', () => {
   it.each([
-    ['Should I keep building the CRM or start selling?', 'lifeswitch'],
+    ['Should I keep building the CRM or start selling?', 'autoinherit'],
     ['Push back on my plan to add vault features', undefined],
     ['Is it worth cold calling before the counsel session?', undefined],
     ['What do you think about the attorney pilot?', undefined],
-    ["Jarvis, what's your honest take on LifeSwitch pricing?", 'lifeswitch'],
+    ["Jarvis, what's your honest take on AutoInherit pricing?", 'autoinherit'],
     ['Would you ship the will templates unreviewed?', undefined],
     ['Give me a second opinion on the pilot size', undefined],
-    ['Should we merge the CRM branch to main today?', 'lifeswitch'],
+    ['Should we merge the CRM branch to main today?', 'autoinherit'],
   ])('%s → counsel', (text, project) => {
     const intent = parse(text);
     expect(intent.kind).toBe('counsel');
@@ -95,17 +95,17 @@ describe('counsel grammar', () => {
 
   it('never steals a command that already has an owner', () => {
     expect(parse('What should I focus on today?').kind).toBe('focus');
-    expect(parse('Should I run the LifeSwitch tests?').kind).toBe('run_tests');
+    expect(parse('Should I run the AutoInherit tests?').kind).toBe('run_tests');
     expect(parse('How many days until the kill criterion?').kind).toBe('deadlines');
-    expect(parse('Is the LifeSwitch dev server up?').kind).toBe('services');
-    expect(parse('Review the uncommitted changes in LifeSwitch').kind).toBe('review_changes');
+    expect(parse('Is the AutoInherit dev server up?').kind).toBe('services');
+    expect(parse('Review the uncommitted changes in AutoInherit').kind).toBe('review_changes');
     expect(parse('Tell me a joke about compilers').kind).toBe('ask');
     // Archived ventures are no longer projects the grammar can route to.
     expect(parse('Status on GoMojo').kind).not.toBe('project_status');
   });
 
   it('opens the playbook, for one venture or all', () => {
-    expect(parse('What can I ask about LifeSwitch?')).toEqual({ kind: 'playbook', project: 'lifeswitch' });
+    expect(parse('What can I ask about AutoInherit?')).toEqual({ kind: 'playbook', project: 'autoinherit' });
     expect(parse('Show me the playbook')).toEqual({ kind: 'playbook' });
     expect(parse('what can you do')).toEqual({ kind: 'help' });
   });
@@ -143,8 +143,8 @@ describe('persona stance', () => {
   });
 
   it('knows which founder it is speaking with on a shared HQ, and serves the company', () => {
-    const prompt = buildSystemPrompt({ callsign: 'Jansen', owner: 'Jansen', team: { name: 'LifeSwitch HQ', venture: 'LifeSwitch', founders: ['Roman Heuser', 'Jansen Whistler'] }, hosted: true });
-    expect(prompt).toContain('chief of staff to the founders of LifeSwitch (Roman Heuser and Jansen Whistler)');
+    const prompt = buildSystemPrompt({ callsign: 'Jansen', owner: 'Jansen', team: { name: 'AutoInherit HQ', venture: 'AutoInherit', founders: ['Roman Heuser', 'Jansen Whistler'] }, hosted: true });
+    expect(prompt).toContain('chief of staff to the founders of AutoInherit (Roman Heuser and Jansen Whistler)');
     expect(prompt).toContain('You are speaking with Jansen');
     expect(prompt).toContain('Serve the company, not one founder');
     expect(prompt).not.toContain('running locally on their Mac');
@@ -160,8 +160,8 @@ describe('dossiers', () => {
       expect(d.northStar.length).toBeGreaterThan(20);
       expect(d.sources.length).toBeGreaterThan(0);
     }
-    const focused = dossierContext({ focus: ['lifeswitch'] });
-    expect(focused).toContain('## LifeSwitch');
+    const focused = dossierContext({ focus: ['autoinherit'] });
+    expect(focused).toContain('## AutoInherit');
     expect(focused).toContain('2026-12-14');
     expect(focused).toContain('Other ventures:');
     expect(focused.length).toBeLessThanOrEqual(9_000);
@@ -171,17 +171,17 @@ describe('dossiers', () => {
   });
 
   it('puts only active ventures into a prompt', () => {
-    const hq = dossierContext({ focus: ['lifeswitch'], active: ['lifeswitch'] });
-    expect(hq).toContain('## LifeSwitch');
+    const hq = dossierContext({ focus: ['autoinherit'], active: ['autoinherit'] });
+    expect(hq).toContain('## AutoInherit');
     expect(hq).toContain('Jansen Whistler');
     expect(hq).not.toContain('Other ventures');
     expect(hq).not.toMatch(/GoMojo|Investor Council|Roblox/);
-    expect(dossierContext({ focus: [], active: ['lifeswitch'], budgetChars: 4_500 })).not.toMatch(/GoMojo|Investor Council/);
+    expect(dossierContext({ focus: [], active: ['autoinherit'], budgetChars: 4_500 })).not.toMatch(/GoMojo|Investor Council/);
   });
 
   it('resolves the ventures a question names through the real aliases', () => {
-    expect(dossiersMentioned('Should I spend tomorrow on GoMojo or LifeSwitch?', findProject, ['lifeswitch'])).toEqual(['lifeswitch']);
-    expect(dossiersMentioned('How is the life switch pipeline?', findProject, ['lifeswitch'])).toEqual(['lifeswitch']);
+    expect(dossiersMentioned('Should I spend tomorrow on GoMojo or AutoInherit?', findProject, ['autoinherit'])).toEqual(['autoinherit']);
+    expect(dossiersMentioned('How is the auto inherit pipeline?', findProject, ['autoinherit'])).toEqual(['autoinherit']);
     expect(dossiersMentioned('Tell me a joke', findProject)).toEqual([]);
   });
 });
