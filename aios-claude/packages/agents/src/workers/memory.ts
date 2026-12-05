@@ -30,12 +30,16 @@ export async function retrieve(
 /** The working-memory tag that keeps each founder's conversation their own. */
 export const actorTag = (id: string) => `actor:${id}`;
 
-/** The last `limit` turns of this speaker's conversation, oldest first. */
-export function recentConversation(env: Pick<RunEnv, 'memory' | 'actor'>, limit: number): string {
+/** How far back "the conversation" reaches: a quip from last week should not colour today's answer. */
+export const CONVERSATION_WINDOW_MS = 6 * 60 * 60_000;
+
+/** The last `limit` turns of this speaker's conversation within the window, oldest first. */
+export function recentConversation(env: Pick<RunEnv, 'memory' | 'actor'>, limit: number, maxAgeMs = CONVERSATION_WINDOW_MS, now = Date.now()): string {
   const tag = env.actor ? actorTag(env.actor.id) : null;
   return env.memory
     .list({ tier: 'working' })
     .filter((r) => (tag ? r.tags.includes(tag) : !r.tags.some((t) => t.startsWith('actor:'))))
+    .filter((r) => now - r.createdAt <= maxAgeMs)
     .slice(0, limit)
     .reverse()
     .map((r) => r.text)
@@ -123,7 +127,7 @@ export async function forget(env: RunEnv, query: string): Promise<void> {
 
 /** Owner statements worth mining: first person or a standing instruction, and not a question or command. */
 const STATEMENT = /\b(?:i|i'm|im|i've|i'll|i'd|my|mine|we|we're|we've|we'll|our|us)\b|\bfrom now on\b|\b(?:call|prefer|always|never)\b/;
-const NOT_A_STATEMENT = /\?\s*$|^(?:what|when|where|who|whom|whose|which|why|how|is|are|am|was|were|do|does|did|can|could|should|would|will|shall|may|might|have|has|had|tell|give|show|list|explain)\b/;
+const NOT_A_STATEMENT = /\?\s*$|^(?:what|when|where|who|whom|whose|which|why|how|is|are|am|was|were|do|does|did|can|could|should|would|will|shall|may|might|have|has|had|tell|give|show|list|explain)\b|^i(?:'d| would) like\b|^i (?:want|need) you to\b|^(?:can|could|would) you\b|^please\b/;
 
 export function worthLearning(utterance: string): boolean {
   const text = utterance.trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
@@ -136,7 +140,8 @@ const LEARN_PROMPT = [
   'A fact is something the owner stated that will still be true and useful later: a preference, decision, plan, date, name or alias, or a rule for how the assistant should behave.',
   'quote: copied word for word from the OWNER line, at least three words.',
   'fact: one short third-person sentence, e.g. "The owner calls the LifeStyle project Closet."',
-  'Questions, greetings, commands and small talk contain no facts: reply {"facts":[]}. At most three facts.',
+  'Questions, greetings, commands, requests for the assistant to do something now, jokes and small talk contain no facts: reply {"facts":[]}.',
+  'Keep only facts that would change advice weeks from now (decisions, dates, prices, people and firms, preferences, rules). At most three facts.',
 ].join('\n');
 
 const ExtractionSchema = z.object({
@@ -178,7 +183,7 @@ export function verifiedFacts(utterance: string, modelOutput: string): Array<{ f
  * Local model only, so learning never spends cloud budget or leaves the Mac.
  */
 export async function learn(env: RunEnv, utterance: string): Promise<void> {
-  if (!worthLearning(utterance)) return;
+  if (!worthLearning(utterance) || env.offRecord?.()) return;
   const { scope, router, memory } = env;
   const step = scope.step('memory', 'Learn from what you said', { detail: 'Local model proposes facts; each must quote your words' });
   const completion = await router.complete(
@@ -204,4 +209,19 @@ export async function learn(env: RunEnv, utterance: string): Promise<void> {
     if (result.status === 'ok') kept += 1;
   }
   step.done(`${kept} learned`);
+}
+
+/** "Clean up your memory": old conversation turns and stale brief echoes go; notes, facts and documents stay. */
+export async function pruneMemory(env: RunEnv): Promise<void> {
+  const { scope, callsign } = env;
+  scope.lobe('memory', 1, 'Clean up memory');
+  const { result } = await scope.tool<{ working: number; episodic: number }>('memory', 'Clean up memory', { tool: 'memory.prune', args: { actor: env.actor?.id } });
+  if (result.status !== 'ok') {
+    scope.say(`I couldn't clean up, ${callsign}.`);
+    return;
+  }
+  const { working, episodic } = result.result;
+  scope.say(working + episodic
+    ? `Done, ${callsign}: ${spokenCount(working, 'old conversation turn')} and ${spokenCount(episodic, 'stale episode')} removed. Your notes, curated facts and documents are untouched.`
+    : `Nothing to clean, ${callsign}: no conversation older than a week and no episode older than a month.`);
 }

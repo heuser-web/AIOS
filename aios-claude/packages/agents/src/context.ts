@@ -1,6 +1,10 @@
 import type { MemoryStore } from '@aios/memory';
 import type { PolicyGateway } from '@aios/policies';
-import type { AiosConfig, PortfolioService, PortfolioSnapshot, ProjectSnapshot, TeamMember } from '@aios/portfolio';
+import type { AiosConfig, CalendarFeed, PortfolioService, PortfolioSnapshot, ProjectSnapshot, TeamMember } from '@aios/portfolio';
+import type { CommitmentStore } from './commitments';
+import type { DossierStore } from './dossier-store';
+import type { LedgerStore } from './ledger';
+import type { Notifier } from './notify';
 import type { ApprovalCard, RoutePreference } from './events';
 import type { PersonaOptions } from './jarvis-persona';
 import type { Outbox } from './outbox';
@@ -30,6 +34,16 @@ export interface AgentDeps {
   actor?: TeamMember;
   /** Hosted on a server with no checkout and no shell: code and tests stay on the owner's Mac. */
   hosted?: boolean;
+  /** The day-by-day record of the numbers that decide the company. */
+  ledger?: LedgerStore;
+  /** Promises the founders made and advice already given. */
+  commitments?: CommitmentStore;
+  /** The owner's calendars, when AIOS_CALENDAR_ICS is set. */
+  calendar?: CalendarFeed;
+  /** Push channels for when no HUD is open. */
+  notifier?: Notifier;
+  /** Owner-approved updates to the dossiers' state paragraphs. */
+  dossiers?: DossierStore;
 }
 
 export interface RunEnv extends AgentDeps {
@@ -38,6 +52,8 @@ export interface RunEnv extends AgentDeps {
   route: RoutePreference;
   /** Registers what happens when the owner decides on an approval card. */
   awaitDecision: (card: ApprovalCard, resume: Resume) => void;
+  /** True while the speaker is off the record: nothing from the conversation is kept or learned. */
+  offRecord?: () => boolean;
 }
 
 export interface Resume {

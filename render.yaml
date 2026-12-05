@@ -5,7 +5,7 @@ services:
   - type: web
     name: lifeswitch-hq
     runtime: node
-    branch: lifeswitch-hq
+    branch: codex/lifeswitch-founder-workspace
     # Free spins down after 15 idle minutes (the first visit then takes about a minute);
     # shared messages are stored in MongoDB before confirmation. Choose starter for always-on.
     plan: free
@@ -48,13 +48,20 @@ services:
       # One founder's private sales link: CRM ▸ Settings ▸ Team ▸ Sales link.
       - key: LIFESWITCH_SALES_FEED_URL
         sync: false
-      # J.A.R.V.I.S.'s brain on a server is Claude (no Ollama here), capped per day.
+      # J.A.R.V.I.S.'s brain on a server is a cloud model (no Ollama here), capped per day.
+      # OpenAI answers from context; to give answers live lookups instead, switch to
+      # AIOS_CLOUD_PROVIDER=anthropic with ANTHROPIC_API_KEY (and AIOS_ANTHROPIC_MODEL=claude-opus-5-5).
       - key: AIOS_CLOUD_PROVIDER
-        value: anthropic
-      - key: ANTHROPIC_API_KEY
+        value: openai
+      - key: OPENAI_API_KEY
         sync: false
-      - key: AIOS_ANTHROPIC_MODEL
-        value: claude-opus-5-5
+      - key: AIOS_OPENAI_MODEL
+        value: o3-mini
+      # USD per million tokens for the model above (the spend cap needs them); check OpenAI's pricing page.
+      - key: AIOS_OPENAI_INPUT_PER_MTOK
+        value: "1.10"
+      - key: AIOS_OPENAI_OUTPUT_PER_MTOK
+        value: "4.40"
       - key: AIOS_SESSION_BUDGET_USD
         value: "3"
       - key: AIOS_BUDGET_PERIOD
@@ -64,3 +71,21 @@ services:
         value: "off"
       - key: AIOS_WHISPER
         value: "off"
+      # Google Calendar (optional): personal + shared "LifeSwitch HQ". On Roman's Mac run
+      # `npm run calendar:connect -- --print-env` and paste the values; leave blank to skip.
+      - key: AIOS_GOOGLE_CLIENT_ID
+        sync: false
+      - key: AIOS_GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: AIOS_GOOGLE_REFRESH_TOKEN
+        sync: false
+      - key: AIOS_GOOGLE_SHARED_CALENDAR_ID
+        sync: false
+      - key: AIOS_GOOGLE_ACCOUNT
+        sync: false
+      - key: AIOS_GOOGLE_OWNER
+        value: roman
+      - key: AIOS_GOOGLE_TIME_ZONE
+        value: America/Los_Angeles
+      - key: AIOS_GOOGLE_SHARED_CALENDAR_NAME
+        value: LifeSwitch HQ

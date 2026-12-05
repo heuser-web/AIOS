@@ -1,5 +1,29 @@
 export * from './schemas';
 export { activityScore, claudeSessionStats, encodeClaudeProjectDir } from './activity';
+export {
+  CalendarFeed,
+  calendarEvents,
+  calendarSources,
+  expandRecurrence,
+  isProspectMeeting,
+  meetingKind,
+  parseIcsDate,
+  parseIcsEvents,
+  unfoldIcs,
+  type CalendarEvent,
+  type CalendarFeedOptions,
+  type CalendarSnapshot,
+} from './calendar';
+export {
+  eventBody,
+  fromGoogleEvent,
+  GOOGLE_SCOPES,
+  GoogleAuthError,
+  GoogleCalendar,
+  loadGoogleCalendarConfig,
+  type GoogleCalendarConfig,
+  type NewCalendarEvent,
+} from './google-calendar';
 export { projectBlockers } from './blockers';
 export { CONFIG_FILE, findRepoRoot, loadConfig, parseConfig } from './config';
 export { cursorAgentStats, cursorUserDir, encodeCursorProjectDir, listCursorWorkspaces, type CursorWorkspace } from './cursor';
@@ -24,6 +48,7 @@ export {
   gitApplyCheck,
   gitSnapshot,
   gitWorkingDiff,
+  countAuthors,
   parseNumstat,
   parsePorcelainZ,
   sanitizeRemote,

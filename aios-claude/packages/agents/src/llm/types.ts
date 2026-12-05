@@ -19,10 +19,49 @@ export interface ChatResult {
   outputTokens: number;
 }
 
+/** A read-only tool the model may call: JSON Schema parameters, run by AIOS through the policy gateway. */
+export interface ToolSpec {
+  name: string;
+  /** Says when to call it, not only what it does. */
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolCallRecord {
+  name: string;
+  input: unknown;
+  ok: boolean;
+  ms: number;
+}
+
+/** What the router decides before each model round: go on, make this the last round (no tools), or stop. */
+export type RoundGate = 'ok' | 'final' | 'stop';
+
+export interface ToolLoopRequest extends ChatRequest {
+  tools: ToolSpec[];
+  /** Runs one tool call; errors come back as { isError: true } so the model can recover. */
+  runTool: (name: string, input: unknown) => Promise<{ content: string; isError?: boolean }>;
+  /** Model rounds at most, the final one without tools. */
+  maxRounds: number;
+  /** Called before each round with the estimated input tokens (budget reservations live here). */
+  beforeRound?: (round: number, estimatedInputTokens: number) => RoundGate;
+  /** Called after each round with what it really used (settles the reservation). */
+  afterRound?: (usage: { inputTokens: number; outputTokens: number }) => void;
+  /** Cloud reasoning depth (Claude effort). */
+  effort?: 'low' | 'medium' | 'high';
+}
+
+export interface ToolLoopResult extends ChatResult {
+  rounds: number;
+  toolCalls: ToolCallRecord[];
+}
+
 export interface LlmProvider {
   readonly id: 'ollama' | 'anthropic' | 'openai';
   readonly kind: 'local' | 'cloud';
   chat(request: ChatRequest): Promise<ChatResult>;
+  /** A model-driven tool loop; providers without tool calling leave this out and answer from context alone. */
+  chatWithTools?(request: ToolLoopRequest): Promise<ToolLoopResult>;
 }
 
 export class LlmError extends Error {

@@ -5,7 +5,7 @@ import { findRepoRoot } from '@aios/portfolio';
 import type { Collection, Db, MongoClient } from 'mongodb';
 
 /** Personal memory/profile snapshots. The shared board has authoritative collections. */
-const FILES = ['memory.json', 'profiles.json', 'announced.json', 'github-cache.json', 'audit.jsonl'] as const;
+const FILES = ['memory.json', 'profiles.json', 'announced.json', 'github-cache.json', 'audit.jsonl', 'ledger.json', 'commitments.json', 'dossier-overrides.json'] as const;
 const AUDIT_KEEP_BYTES = 512 * 1024;
 interface StateDoc { _id: string; body: string; updatedAt: Date; bytes: number; revision?: string }
 interface SyncState {

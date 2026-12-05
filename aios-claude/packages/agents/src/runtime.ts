@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { chunkMarkdown, MemoryStore } from '@aios/memory';
 import { AuditLog, KillSwitch, PolicyGateway, SessionBudget } from '@aios/policies';
-import { expandHome, FeedService, GithubMirror, isSecretPath, listCursorWorkspaces, loadConfig, localDate, localStamp, PortfolioService, withDiscoveredProjects, type AiosConfig, type TeamMember } from '@aios/portfolio';
+import { CalendarFeed, calendarSources, GoogleCalendar, loadGoogleCalendarConfig, expandHome, FeedService, GithubMirror, isSecretPath, listCursorWorkspaces, loadConfig, localDate, localStamp, PortfolioService, withDiscoveredProjects, type AiosConfig, type TeamMember } from '@aios/portfolio';
+import { CommitmentStore } from './commitments';
+import { DossierStore } from './dossier-store';
+import { insightRoutines, parseDigestHour } from './insight-routines';
+import { LedgerStore } from './ledger';
+import { notifierFromEnv, type Notifier } from './notify';
 import { spokenLabel } from './context';
 import { feedRoutines } from './feed-routines';
 import { OllamaEmbedder } from './llm/ollama';
@@ -63,6 +68,16 @@ export interface AiosRuntime {
   /** Resolves when the first GitHub read (if any) has been folded into memory. */
   ready: Promise<void>;
   scheduler: RoutineScheduler;
+  /** The day-by-day record of the numbers. */
+  ledger: LedgerStore;
+  /** Promises and advice already given. */
+  commitments: CommitmentStore;
+  /** Owner-approved dossier state updates. */
+  dossiers: DossierStore;
+  /** The owner's calendars (empty when AIOS_CALENDAR_ICS is unset). */
+  calendar: CalendarFeed;
+  /** Push channels for when no HUD is open. */
+  notifier: Notifier;
   seeds: { total: number; verified: number };
   archival: { documents: number; chunks: number };
   verifySeeds: () => { total: number; verified: number };
@@ -165,7 +180,14 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
   mkdirSync(dataDir, { recursive: true });
   const configured = loadConfig(repoRoot);
   // Folders opened in Cursor join the configured projects (read once per boot; restart to pick up new ones).
-  const config = withDiscoveredProjects(configured, { workspaces: configured.discovery.cursor ? listCursorWorkspaces() : [] });
+  const discovered = withDiscoveredProjects(configured, { workspaces: configured.discovery.cursor ? listCursorWorkspaces() : [] });
+  // AIOS_LOCAL_MEMBER: which founder this laptop belongs to. aios.config.json is shared through git,
+  // so its "local" is only the default; Jansen's clone sets AIOS_LOCAL_MEMBER=jansen in .env.local.
+  const localOverride = (env.AIOS_LOCAL_MEMBER ?? '').trim().toLowerCase();
+  if (localOverride && discovered.team && !discovered.team.members.some((m) => m.id === localOverride)) {
+    throw new Error(`AIOS_LOCAL_MEMBER="${localOverride}" is not a team member in aios.config.json (members: ${discovered.team.members.map((m) => m.id).join(', ')}).`);
+  }
+  const config = localOverride && discovered.team ? { ...discovered, team: { ...discovered.team, local: localOverride } } : discovered;
   const hosted = options.hosted ?? env.AIOS_HOSTED === '1';
   // Projects not on this machine are read through GitHub (the hosted HQ; or a Mac without the checkout).
   const mirror = config.projects.some((p) => p.github)
@@ -208,12 +230,34 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       // Local memory stays in RAM; the next save retries.
     }
   };
-  registerTools(gateway, { portfolio, memory, outbox, persistMemory, today: () => localDate(), ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), hosted });
+  // What AIOS keeps over time, and how it reaches the owner when no HUD is open.
+  const ledger = new LedgerStore(join(dataDir, 'ledger.json'));
+  const commitments = new CommitmentStore(join(dataDir, 'commitments.json'));
+  const dossiers = new DossierStore(join(dataDir, 'dossier-overrides.json'));
+  // Google Calendar (npm run calendar:connect writes .aios/google-calendar.json; AIOS_GOOGLE_* env wins, for the hosted HQ).
+  const googleConfig = loadGoogleCalendarConfig(join(dataDir, 'google-calendar.json'), env);
+  const googleClient = googleConfig ? new GoogleCalendar(googleConfig, options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) : null;
+  const calendar = new CalendarFeed({
+    sources: calendarSources(env.AIOS_CALENDAR_ICS),
+    ownDomains: (env.AIOS_CALENDAR_OWN_DOMAINS ?? '').split(',').map((d) => d.trim()).filter(Boolean),
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    ...(googleClient && googleConfig
+      ? { google: { client: googleClient, calendars: [{ id: 'primary', label: 'personal' }, ...(googleConfig.shared ? [{ id: googleConfig.shared.id, label: 'shared' }] : [])] } }
+      : {}),
+  });
+  const notifier = notifierFromEnv({ env, hosted, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+  registerTools(gateway, {
+    portfolio, memory, outbox, persistMemory, today: () => localDate(), ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), hosted,
+    ledger, commitments, dossiers, ...(calendar.configured ? { calendar } : {}),
+  });
   const capUsd = Number(env.AIOS_SESSION_BUDGET_USD ?? '0.5');
   const budget = new SessionBudget(Number.isFinite(capUsd) && capUsd >= 0 ? capUsd : 0.5, { daily: env.AIOS_BUDGET_PERIOD === 'day' });
   const router = new ModelRouter({ ollamaHost, env, budget });
   const member = (id?: string | null): TeamMember | undefined => (id ? config.team?.members.find((m) => m.id === id) : undefined);
-  const deps = { config, portfolio, memory, profiles, gateway, router, outbox, persistMemory, hosted, ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), ...(link ? { link } : {}) };
+  const deps = {
+    config, portfolio, memory, profiles, gateway, router, outbox, persistMemory, hosted, ledger, commitments, dossiers, notifier,
+    ...(calendar.configured ? { calendar } : {}), ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), ...(link ? { link } : {}),
+  };
   // On a Mac the loopback session is the team's `local` member; hosted, every request names its founder.
   const localActor = hosted ? undefined : member(config.team?.local);
   const orchestrator = new Orchestrator({ ...deps, ...(localActor ? { actor: localActor } : {}) });
@@ -286,7 +330,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
           const before = lastCommits.get(p.id);
           lastCommits.set(p.id, commit.hash);
           const by = p.github && commit.author ? ` by ${commit.author}` : '';
-          if (before && before !== commit.hash) interrupts.push({ key: `commit-${commit.hash}`, text: `New commit in ${p.name}${by}: “${commit.subject.slice(0, 80)}”.`, severity: 'info' as const, lobe: 'coding' as const });
+          if (before && before !== commit.hash) interrupts.push({ key: `commit-${commit.hash}`, text: `New commit in ${p.name}${by}: “${commit.subject.slice(0, 80)}”.`, publicText: `New commit in ${p.name}.`, severity: 'info' as const, lobe: 'coding' as const });
         }
         const dirty = snapshot.projects.reduce((sum, p) => sum + (p.git?.dirty ?? 0), 0);
         const repos = snapshot.projects.filter((p) => p.git).length;
@@ -338,8 +382,36 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       },
     },
     ...feedRoutines({ portfolio, callsign }),
+    ...insightRoutines({
+      config, portfolio, ledger, commitments, dossiers, callsign,
+      ...(calendar.configured ? { calendar } : {}), ...(team ? { team } : {}),
+      // On a Mac the promises and digest are the local founder's; a shared server's are the team's.
+      owner: hosted ? null : config.team?.local ?? null,
+      ...(() => {
+        const hour = parseDigestHour(env.AIOS_DIGEST_AT);
+        return hour === null ? {} : { digestHour: hour };
+      })(),
+    }),
   ];
-  const scheduler = new RoutineScheduler(routines, killSwitch, join(dataDir, 'announced.json'));
+  const scheduler = new RoutineScheduler(routines, killSwitch, join(dataDir, 'announced.json'), {
+    // New interrupts reach the phone when nobody has a HUD open (digests always).
+    deliver: (item, listeners) => {
+      if (!notifier.configured) return;
+      void notifier.push(
+        {
+          key: item.key,
+          title: item.push?.title ?? (item.severity === 'info' ? 'J.A.R.V.I.S.' : 'J.A.R.V.I.S. · heads up'),
+          text: item.push?.text ?? item.text,
+          publicText: item.push?.publicText ?? item.publicText ?? item.text,
+          severity: item.severity,
+          kind: item.push?.kind ?? 'interrupt',
+        },
+        { hudOpen: listeners > 0 },
+      );
+    },
+  });
+  // AIOS_ALWAYS_ON=1: the brainstem runs with no HUD open (the launchd service sets it).
+  if (env.AIOS_ALWAYS_ON === '1') scheduler.startHeadless();
   const bootId = randomUUID().slice(0, 8);
   const startedAt = Date.now();
 
@@ -353,6 +425,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
 
   const runtime: AiosRuntime = {
     bootId, startedAt, repoRoot, dataDir, config, portfolio, memory, profiles, gateway, router, budget, outbox, orchestrator, orchestratorFor, pendingApprovals, team, teamOps, link, hosted, ready, scheduler,
+    ledger, commitments, dossiers, calendar, notifier,
     get seeds() {
       return seedState;
     },
@@ -391,6 +464,22 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       // Tool arguments and failure text can quote a founder's personal conversation.
       audit: gateway.audit.tail(40).map(({ argsPreview, detail, ...entry }) => hosted ? entry : { ...entry, ...(argsPreview !== undefined ? { argsPreview } : {}), ...(detail !== undefined ? { detail } : {}) }),
       outbox: outbox.list(12).map(({ id, project, title, createdAt, applied, targets }) => ({ id, project, title, createdAt, applied, targets })),
+      insight: (() => {
+        const who = memberId ?? localActor?.id ?? null;
+        const promises = commitments.list({ owner: who, kind: 'promise' });
+        return {
+          ledgerDays: ledger.list().length,
+          openPromises: promises.length,
+          overdue: commitments.overdue(who).length,
+          alwaysOn: scheduler.headless,
+          calendar: calendar.configured,
+          calendars: [
+            ...(calendar.google?.calendars.map((c) => (c.label === 'shared' ? `Google · shared “${googleConfig?.shared?.name ?? 'shared'}”` : `Google · personal${googleConfig?.account ? ` (${googleConfig.account})` : ''}`)) ?? []),
+            ...calendarSources(env.AIOS_CALENDAR_ICS).map((_, i) => `iCal link ${i + 1}`),
+          ],
+          push: notifier.describe(),
+        };
+      })(),
     }),
   };
   return runtime;

@@ -221,7 +221,7 @@ export const SEED_MEMORIES: readonly SeedMemory[] = [
   {
     id: 'ls-no-money', tier: 'procedural', project: 'lifeswitch', title: 'LifeSwitch never holds money',
     text: 'LifeSwitch never holds money; it routes inventory to non-probate mechanisms and produces a lawful document through a partner attorney.',
-    tags: ['rule', 'legal', 'money'], source: { path: '.planning/PROJECT.md', quote: 'LifeSwitch never holds money.' },
+    tags: ['rule', 'legal', 'money'], source: { path: '.planning/PROJECT.md', quote: 'never holds money.' },
   },
   {
     id: 'ls-crm-privacy', tier: 'procedural', project: 'lifeswitch', title: 'The CRM never reads vault content',
@@ -279,9 +279,9 @@ export const SEED_MEMORIES: readonly SeedMemory[] = [
     tags: ['deploy', 'render', 'rule'], source: { path: 'docs/launch/launch-checklist.md', quote: "Render's own docs say free instances are not for production." },
   },
   {
-    id: 'ls-trial-not-enforced', tier: 'semantic', project: 'lifeswitch', title: 'Trial end is not enforced',
-    text: 'After a trial ends, access is not restricted: the plan is recorded and shown but not enforced. Whether a cancelled or unpaid account becomes read-only is an open product decision.',
-    tags: ['billing', 'open question', 'risk'], source: { path: 'docs/launch/launch-checklist.md', quote: 'After a trial ends, access is not restricted.' },
+    id: 'ls-plan-end-read-only', tier: 'semantic', project: 'lifeswitch', title: 'After a plan ends the vault becomes read-only',
+    text: 'After a plan ends, the vault becomes read-only (decided 2026-11-11, lib/billing/access.ts): open, export, delete and the Switch keep working; creating and editing stop. Nothing is enforced until Stripe is configured, and BILLING_ENFORCE_FROM should be set to the launch date so early-access accounts are not made read-only.',
+    tags: ['billing', 'decision', 'launch'], source: { path: 'docs/launch/launch-checklist.md', quote: 'After a plan ends, the vault becomes read-only' },
   },
   {
     id: 'ls-refunds-manual', tier: 'procedural', project: 'lifeswitch', title: 'Refunds are manual',
@@ -290,8 +290,8 @@ export const SEED_MEMORIES: readonly SeedMemory[] = [
   },
   {
     id: 'ls-no-2fa', tier: 'semantic', project: 'lifeswitch', title: 'Trust gaps: no 2FA, no email verification',
-    text: 'Trust gaps on file: no 2FA or passkeys, no email verification, password reset only via the recovery code, and the master key is an env var rather than a KMS.',
-    tags: ['security', 'risk'], source: { path: '.planning/STATE.md', quote: 'No 2FA/passkeys, no email verification' },
+    text: 'Trust gaps on file: no 2FA and no email verification yet, being closed in Phase 28; the master key is an env var rather than a KMS (versioned, so moving it is a config change).',
+    tags: ['security', 'risk'], source: { path: '.planning/STATE.md', quote: 'No 2FA, no email verification' },
   },
   {
     id: 'ls-localstorage-risk', tier: 'semantic', project: 'lifeswitch', title: 'Legacy, Requests and ID cards are localStorage-only',

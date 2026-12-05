@@ -14,6 +14,8 @@ import {
   readProjectText,
   runCommand,
   tildify,
+  type CalendarFeed,
+  type CalendarSnapshot,
   type EnvDriftReport,
   type GitSnapshot,
   type InvestorSnapshot,
@@ -23,6 +25,11 @@ import {
   type ServiceHealth,
   type WorkingDiff,
 } from '@aios/portfolio';
+import { type Commitment, type CommitmentStore } from './commitments';
+import type { DossierStore } from './dossier-store';
+import { DOSSIERS, dossierContext } from './dossiers';
+import { gatherInsight, liveVentureState, ventureIds } from './insight';
+import { ledgerTable, trendsText, type LedgerStore } from './ledger';
 import type { Outbox, OutboxItem } from './outbox';
 import { TEAM_KINDS, type TeamMessage } from './team';
 import type { TeamOps } from './team-link';
@@ -42,6 +49,14 @@ export interface ToolDeps {
   teamOps?: TeamOps;
   /** A hosted server: no checkout, no shell, so no git, env, patch or test tools at all. */
   hosted?: boolean;
+  /** The day-by-day record of the numbers (insight tools read it). */
+  ledger?: LedgerStore;
+  /** Promises and advice already given. */
+  commitments?: CommitmentStore;
+  /** The owner's calendars (AIOS_CALENDAR_ICS). */
+  calendar?: CalendarFeed;
+  /** Owner-approved dossier state updates. */
+  dossiers?: DossierStore;
 }
 
 export interface UntrackedEntry {
@@ -128,6 +143,21 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
       args: z.object({ project: projectId }),
       effects: ({ project }) => [`Reads git status in ${name(project)} (no index lock)`],
       run: async ({ project }, ctx): Promise<GitSnapshot> => gitSnapshot(portfolio.root(project), allowed(), ctx.signal),
+    });
+
+    gateway.register({
+      name: 'git.log', title: 'Read recent commits', tier: 'AUTO', risk: 'low',
+      description: 'The latest commits on the checked-out branch: short hash, date, author and subject.',
+      args: z.object({ project: projectId, limit: z.number().int().min(1).max(30).default(10) }),
+      effects: ({ project }) => [`Reads the commit log in ${name(project)} (no index lock)`],
+      run: async ({ project, limit }, ctx) => {
+        const result = await runCommand('git', ['--no-optional-locks', 'log', `-${limit}`, '--format=%h%x1f%aI%x1f%an%x1f%s'], { cwd: portfolio.root(project), allowedRoots: allowed(), timeoutMs: 8_000, signal: ctx.signal });
+        if (result.code !== 0) throw new Error('git log failed');
+        return result.stdout.trim().split('\n').filter(Boolean).map((line) => {
+          const [short, date, author, subject] = line.split('\x1f');
+          return { short: short ?? '', date: date ?? '', author: author ?? '', subject: subject ?? '' };
+        });
+      },
     });
 
     gateway.register({
@@ -260,6 +290,158 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
     });
   }
 
+  const nameOf = (id: string) => portfolio.project(id)?.name ?? portfolio.config.team?.members.find((m) => m.id === id)?.name ?? id;
+  const owner = z.string().max(40).nullable().default(null);
+  const insightDeps = () => ({
+    config: portfolio.config,
+    ...(deps.ledger ? { ledger: deps.ledger } : {}),
+    ...(deps.commitments ? { commitments: deps.commitments } : {}),
+    ...(deps.calendar ? { calendar: deps.calendar } : {}),
+    ...(deps.team ? { team: deps.team } : {}),
+  });
+
+  gateway.register({
+    name: 'insight.trends', title: 'Read the ledger and trends', tier: 'AUTO', risk: 'low',
+    description: 'Day-by-day numbers AIOS has recorded (conversations, outreach, commits, Claude sessions, meetings) and what changed.',
+    args: z.object({ owner, days: z.number().int().min(1).max(90).default(14) }),
+    effects: () => ['Reads the AIOS ledger and the live portfolio (read-only)'],
+    run: async ({ owner: who, days }) => {
+      const snapshot = await portfolio.snapshot();
+      const insight = await gatherInsight(insightDeps(), snapshot, { owner: who });
+      const venture = insight.venture;
+      return {
+        text: trendsText(insight.trends, nameOf),
+        table: venture && deps.ledger ? ledgerTable(deps.ledger.list(), venture, days) : '',
+        days: insight.trends.days,
+      };
+    },
+  });
+
+  gateway.register({
+    name: 'insight.venture', title: 'Read the venture profile', tier: 'AUTO', risk: 'low',
+    description: 'The dossier (with any approved state update) and the live state computed from git, planning, the CRM link and the ledger.',
+    args: z.object({ owner, project: projectId.optional() }),
+    effects: () => ['Reads dossiers, git, planning files and the AIOS ledger (read-only)'],
+    run: async ({ owner: who, project }) => {
+      const snapshot = await portfolio.snapshot();
+      const insight = await gatherInsight(insightDeps(), snapshot, { owner: who });
+      const id = project ?? ventureIds(portfolio.config, snapshot)[0];
+      const active = portfolio.projects.map((p) => p.id);
+      return {
+        live: id ? liveVentureState(insight, id, nameOf) : '',
+        dossier: dossierContext({ focus: id ? [id] : [], budgetChars: 9_000, active, ...(deps.dossiers ? { overrides: deps.dossiers.all() } : {}) }),
+        hasDossier: Boolean(id && DOSSIERS.some((d) => d.id === id)),
+      };
+    },
+  });
+
+  if (deps.commitments) {
+    const store = deps.commitments;
+    gateway.register({
+      name: 'commitments.list', title: 'Read commitments', tier: 'AUTO', risk: 'low',
+      description: "A founder's promises (with due dates) and the advice J.A.R.V.I.S. has already given.",
+      args: z.object({ owner, status: z.enum(['open', 'done', 'dropped', 'stale', 'any']).default('open') }),
+      effects: () => ['Reads AIOS commitments (read-only)'],
+      run: async ({ owner: who, status }): Promise<Commitment[]> => {
+        store.expire();
+        return store.list({ owner: who, status });
+      },
+    });
+
+    gateway.register({
+      name: 'commitments.write', title: 'Update commitments', tier: 'SCOPED', risk: 'low',
+      description: 'Files a promise, or marks one done or dropped (AIOS state only).',
+      args: z.discriminatedUnion('action', [
+        z.object({ action: z.literal('promise'), owner, text: z.string().min(2).max(300), due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null), source: z.string().max(20).default('text') }),
+        z.object({ action: z.enum(['done', 'dropped']), owner, id: z.string().regex(/^(?:cmt|adv)_[a-f0-9-]+$/) }),
+      ]),
+      effects: (args) => [args.action === 'promise' ? 'Adds a promise to your AIOS commitments' : `Marks a commitment ${args.action}`, 'Your projects are untouched'],
+      run: async (args) => {
+        if (args.action === 'promise') return store.promise({ text: args.text, due: args.due, owner: args.owner, source: args.source });
+        const item = store.get(args.id);
+        if (!item || (item.owner !== null && args.owner !== null && item.owner !== args.owner)) throw new Error('No such commitment of yours');
+        return { item: store.close(args.id, args.action), restated: false };
+      },
+    });
+  }
+
+  if (deps.calendar?.configured) {
+    const calendar = deps.calendar;
+    gateway.register({
+      name: 'calendar.read', title: 'Read the calendar', tier: 'AUTO', risk: 'low',
+      description: "Meetings from the owner's iCal feeds: times, titles and how many outsiders are invited (no e-mail addresses).",
+      args: z.object({ daysBack: z.number().int().min(0).max(14).default(7), daysAhead: z.number().int().min(0).max(30).default(7), force: z.boolean().default(false) }),
+      effects: () => ["Reads your calendar's private iCal address (read-only)"],
+      run: async ({ daysBack, daysAhead, force }): Promise<CalendarSnapshot> => {
+        const snap = await calendar.snapshot(force);
+        const now = Date.now();
+        return { ...snap, events: snap.events.filter((e) => e.start >= now - daysBack * 86_400_000 && e.start <= now + daysAhead * 86_400_000) };
+      },
+    });
+  }
+
+  const google = deps.calendar?.google;
+  if (google) {
+    const feed = deps.calendar;
+    const ownerId = google.client.config.owner ?? portfolio.config.team?.local ?? null;
+    const memberName = (id: string | null) => (id ? portfolio.config.team?.members.find((m) => m.id === id)?.name ?? id : 'the owner');
+    const clock = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number);
+      return new Date(2000, 0, 1, h ?? 0, m ?? 0).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    };
+    const when = (date: string, start: string | null, end: string | null) => {
+      const [y, mo, d] = date.split('-').map(Number);
+      const day = new Date(y ?? 1970, (mo ?? 1) - 1, d ?? 1).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      if (!start) return `${day}, all day`;
+      const [h, m] = start.split(':').map(Number);
+      const finish = end ?? `${String(((h ?? 0) + 1) % 24).padStart(2, '0')}:${String(m ?? 0).padStart(2, '0')}`;
+      return `${day}, ${clock(start)}–${clock(finish)}`;
+    };
+    const hhmm = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+    gateway.register({
+      name: 'calendar.add', title: 'Add a calendar event', tier: 'APPROVAL_REQUIRED', risk: 'low',
+      description: "Adds an event to the connected founder's personal Google Calendar or to the shared calendar both founders see. No invitations are sent.",
+      args: z.object({
+        calendar: z.enum(['personal', 'shared']),
+        title: z.string().min(1).max(200),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        start: hhmm.nullable(),
+        end: hhmm.nullable().default(null),
+        by: z.string().max(40).nullable().default(null),
+      }),
+      effects: ({ calendar, title, date, start, end }) => {
+        const shared = google.client.config.shared;
+        const where = calendar === 'personal'
+          ? `${memberName(ownerId)}'s personal Google Calendar${google.client.config.account ? ` (${google.client.config.account})` : ''}`
+          : `the shared “${shared?.name ?? 'team'}” calendar${shared?.sharedWith.length ? `, which ${shared.sharedWith.join(' and ')} also see${shared.sharedWith.length === 1 ? 's' : ''}` : ''}`;
+        return [`Adds “${title}” to ${where}: ${when(date, start, end)}`, 'Sends no invitations; delete it in Google Calendar to undo'];
+      },
+      run: async ({ calendar, title, date, start, end, by }) => {
+        // Only the founder who connected Google may write to their personal calendar.
+        if (calendar === 'personal' && ownerId && by && by !== ownerId) throw new Error(`Only ${memberName(ownerId)}'s personal calendar is connected`);
+        const target = google.calendars.find((c) => c.label === calendar);
+        if (!target) throw new Error(calendar === 'shared' ? 'No shared calendar is connected yet' : 'The personal calendar is not connected');
+        const created = await google.client.insert(target.id, { title, date, start, end, timeZone: google.client.timeZone(target.id) });
+        feed?.invalidate();
+        return { ...created, calendar, title, date, start, end };
+      },
+    });
+  }
+
+  if (deps.dossiers) {
+    const dossiers = deps.dossiers;
+    gateway.register({
+      name: 'dossier.update', title: 'Update a venture dossier', tier: 'APPROVAL_REQUIRED', risk: 'low',
+      description: "Replaces the State paragraph J.A.R.V.I.S. reasons from with a draft built from live data. The model's own facts change, so the owner approves it.",
+      args: z.object({ project: projectId, state: z.string().min(20).max(1_600), by: z.string().max(40).nullable().default(null) }),
+      effects: ({ project }) => [
+        `Replaces the State paragraph of the ${name(project)} dossier that every answer reasons from (AIOS state only)`,
+        'The hand-written dossier stays untouched in dossiers.ts; delete .aios/dossier-overrides.json to undo',
+      ],
+      run: async ({ project, state, by }) => dossiers.set(project, state, by),
+    });
+  }
+
   gateway.register({
     name: 'memory.search', title: 'Hybrid memory retrieval', tier: 'AUTO', risk: 'low',
     description: 'BM25 keyword + vector retrieval (neural when the local embedder answers) fused with reciprocal rank fusion.',
@@ -300,6 +482,22 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
       });
       deps.persistMemory();
       return record;
+    },
+  });
+
+  gateway.register({
+    name: 'memory.prune', title: 'Clean up memory', tier: 'SCOPED', risk: 'low',
+    description: "Removes one founder's old conversation turns and old episode echoes (briefs and statuses whose numbers are stale). Notes, curated facts, documents and decisions stay.",
+    args: z.object({ actor: z.string().max(40).optional(), workingDays: z.number().int().min(1).max(90).default(7), episodicDays: z.number().int().min(7).max(365).default(30) }),
+    effects: ({ workingDays, episodicDays }) => [`Deletes conversation turns older than ${workingDays} days and episode logs older than ${episodicDays} days (decisions kept)`, 'Your projects are untouched'],
+    run: async ({ actor, workingDays, episodicDays }) => {
+      const now = Date.now();
+      const mine = (r: { tags: string[] }) => (actor ? r.tags.includes(`actor:${actor}`) : !r.tags.some((t) => t.startsWith('actor:')));
+      const working = memory.list({ tier: 'working' }).filter((r) => mine(r) && now - r.createdAt > workingDays * 86_400_000);
+      const episodic = memory.list({ tier: 'episodic' }).filter((r) => mine(r) && !r.tags.includes('decision') && now - r.createdAt > episodicDays * 86_400_000);
+      for (const record of [...working, ...episodic]) memory.remove(record.id);
+      if (working.length || episodic.length) deps.persistMemory();
+      return { working: working.length, episodic: episodic.length };
     },
   });
 

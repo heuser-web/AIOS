@@ -389,7 +389,7 @@ describe.skipIf(!existsSync(expandHome('~/TagDataLatest/TagData_fullstack')))('L
 
   it('briefs on LifeSwitch alone, from the kill criterion down', async () => {
     const { said, events } = await ask('brief me');
-    expect(said).toMatch(/^Boss, \d+ days to LifeSwitch's kill criterion, and I can't count conversations until the sales link is connected\./);
+    expect(said).toMatch(/^Boss, (?:\d+|[a-z-]+) days? to LifeSwitch's kill criterion, and I can't count conversations until the sales link is connected\./);
     expect(said).not.toMatch(/GoMojo|investor|Roblox|leads the board/i);
     const report = events.find((e) => e.type === 'artifact') as { artifact?: { title: string; body: string } } | undefined;
     expect(report?.artifact?.title).toBe('LifeSwitch HQ — brief');

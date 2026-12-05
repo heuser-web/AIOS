@@ -27,6 +27,8 @@ export function getRuntime(): AiosRuntime {
   if (holder.__aiosRuntime && holder.__aiosRuntimeFactory !== createRuntime && process.env.NODE_ENV !== 'production') {
     const stale = holder.__aiosRuntime;
     holder.__aiosRuntime = undefined;
+    // An always-on scheduler keeps its timers alive: stop them, or every reload adds a second brainstem.
+    stale.scheduler.dispose();
     holder.__aiosTeamFollow?.();
     for (const close of [...(holder.__aiosStreams ?? [])]) close();
     console.log(`[aios] agents code changed — runtime ${stale.bootId} retired; rebuilding on this request`);
