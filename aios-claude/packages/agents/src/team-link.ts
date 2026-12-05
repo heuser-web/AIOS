@@ -34,7 +34,7 @@ export const LinkStateSchema = z.object({
 export type LinkState = z.infer<typeof LinkStateSchema>;
 
 export interface TeamLinkOptions {
-  /** The HQ's address, e.g. https://lifeswitch-hq.onrender.com */
+  /** The HQ's address, e.g. https://autoinherit-hq.onrender.com */
   url: string;
   /** Who this Mac belongs to (the team's `local` member). */
   member: string;

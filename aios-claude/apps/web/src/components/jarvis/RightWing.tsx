@@ -132,7 +132,7 @@ export function MemorySynapses() {
   );
 }
 
-/** "Env drift — LifeSwitch" → "Env drift"; "LifeSwitch — npm run test:unit" → "npm run test:unit". */
+/** "Env drift — AutoInherit" → "Env drift"; "AutoInherit — npm run test:unit" → "npm run test:unit". */
 function shortTitle(title: string, kind: string, projectNames: readonly string[]): string {
   const parts = title.split(/\s+[—·]\s+/).map((p) => p.trim()).filter(Boolean);
   const pick = parts.find((p) => !projectNames.some((name) => p.startsWith(name))) ?? parts[0] ?? kind;

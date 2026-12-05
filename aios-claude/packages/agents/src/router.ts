@@ -4,7 +4,19 @@ import type { ModelRoute, RoutePreference } from './events';
 import { AnthropicProvider } from './llm/anthropic';
 import { OllamaProvider } from './llm/ollama';
 import { OpenAiProvider } from './llm/openai';
-import { CLAUDE_PRICING, LlmError, estimateTokens, priceUsd, type ChatMessage, type LlmProvider } from './llm/types';
+import { CLAUDE_PRICING, LlmError, estimateTokens, priceUsd, type ChatMessage, type LlmProvider, type RoundGate, type ToolCallRecord, type ToolSpec } from './llm/types';
+
+/** The read-only tools a model may call during one answer, and how AIOS runs them. */
+export interface ModelToolset {
+  specs: ToolSpec[];
+  /** `cloud` tells the tool to leave out names that must not leave the Mac (firm names, meeting titles). */
+  run: (name: string, input: unknown, context: { cloud: boolean }) => Promise<{ content: string; isError?: boolean }>;
+}
+
+export interface ToolCompletionResult extends CompletionResult {
+  rounds: number;
+  toolCalls: ToolCallRecord[];
+}
 
 /** voice: short spoken replies · code: diff review · reason: open questions worth a bigger model. */
 export type TaskKind = 'voice' | 'code' | 'reason';
@@ -77,7 +89,7 @@ export class ModelRouter {
   private cloudProvider: LlmProvider | null = null;
   private warmed = new Set<string>();
 
-  constructor(private readonly options: { ollamaHost: string; env: EnvLike; budget: SessionBudget }) {
+  constructor(private readonly options: { ollamaHost: string; env: EnvLike; budget: SessionBudget; /** Tests: a cloud provider to use instead of the SDK client. */ cloudProvider?: LlmProvider }) {
     this.ollama = new OllamaProvider(options.ollamaHost, (model) => this.thinkValue(model));
   }
 
@@ -131,6 +143,7 @@ export class ModelRouter {
   }
 
   private cloudInstance(choice: CloudChoice): LlmProvider {
+    if (this.options.cloudProvider) return this.options.cloudProvider;
     if (!this.cloudProvider || this.cloudProvider.id !== choice.provider) {
       this.cloudProvider = choice.provider === 'anthropic' ? new AnthropicProvider(choice.key) : new OpenAiProvider(choice.key);
     }
@@ -212,6 +225,105 @@ export class ModelRouter {
       return { text: result.text, route: resolved.route, usd, inputTokens: result.inputTokens, outputTokens: result.outputTokens, local: !isCloud };
     } catch (error) {
       settle?.(0);
+      if (options.signal?.aborted) throw new LlmError('Cancelled', 'cancelled');
+      const reason = error instanceof LlmError ? error.message : 'model call failed';
+      this.lastRouteValue = DETERMINISTIC(`${resolved.route.label} failed (${reason}) — templates used`);
+      return null;
+    }
+  }
+
+  /**
+   * An answer the model may research first: it calls read-only tools (through `toolset`, which
+   * goes through the policy gateway) for up to `maxRounds` rounds, the last without tools.
+   * Cloud rounds are reserved against the session budget one at a time; when the budget cannot
+   * cover another round the current one becomes the last. A provider or local model without
+   * tool calling answers from the context alone.
+   */
+  async completeWithTools(
+    task: TaskKind,
+    messages: ChatMessage[],
+    toolset: ModelToolset,
+    options: CompletionOptions & { maxRounds?: number; effort?: 'low' | 'medium' | 'high' } = {},
+  ): Promise<ToolCompletionResult | null> {
+    let resolved = await this.resolve(task, options.preference ?? 'auto');
+    if (!resolved.provider || !resolved.model) {
+      this.lastRouteValue = resolved.route;
+      return null;
+    }
+    const toolsFor = (route: typeof resolved) => {
+      if (!route.provider?.chatWithTools || !toolset.specs.length) return false;
+      if (route.route.kind === 'cloud') return true;
+      // Local models need Ollama's "tools" capability (Gemma 4 has it).
+      return Boolean(this.models?.find((m) => m.name === route.model)?.capabilities.includes('tools'));
+    };
+    let cloud = resolved.route.kind === 'cloud';
+    let maxTokens = cloud ? Math.max(options.maxTokens ?? 0, 4_000) : options.maxTokens ?? 400;
+    // The first cloud round must fit the budget, or the whole answer runs locally.
+    if (cloud && resolved.pricing) {
+      const estimate = priceUsd(resolved.pricing, estimateTokens(messages.map((m) => m.content).join('\n')) + 2_500, maxTokens);
+      if (this.options.budget.snapshot().remainingUsd < estimate) {
+        const fallback = await this.resolve(task, 'local');
+        if (!fallback.provider) {
+          this.lastRouteValue = DETERMINISTIC('Session cloud budget reached');
+          return null;
+        }
+        resolved = { ...fallback, route: { ...fallback.route, reason: 'Session cloud budget reached — using local' } };
+        cloud = false;
+        maxTokens = options.maxTokens ?? 400;
+      }
+    }
+    if (!toolsFor(resolved)) {
+      const plain = await this.complete(task, messages, { ...options, preference: cloud ? 'cloud' : resolved.route.kind === 'local' ? 'local' : options.preference ?? 'auto' });
+      return plain ? { ...plain, rounds: 1, toolCalls: [] } : null;
+    }
+    const pricing = resolved.pricing;
+    let settle: ((usd: number) => void) | null = null;
+    let usd = 0;
+    const beforeRound = (_round: number, estimatedInput: number): RoundGate => {
+      if (!cloud || !pricing) return 'ok';
+      const estimate = priceUsd(pricing, estimatedInput, maxTokens);
+      settle = this.options.budget.reserve(estimate);
+      if (!settle) return 'stop';
+      // If one more round of the same size would not fit, this one is the last.
+      return this.options.budget.snapshot().remainingUsd < estimate * 1.2 ? 'final' : 'ok';
+    };
+    const afterRound = (usage: { inputTokens: number; outputTokens: number }) => {
+      const spent = cloud && pricing ? priceUsd(pricing, usage.inputTokens, usage.outputTokens) : 0;
+      usd += spent;
+      settle?.(spent);
+      settle = null;
+    };
+    const timeout = AbortSignal.timeout(options.timeoutMs ?? (cloud ? 120_000 : 90_000));
+    const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+    try {
+      const result = await (resolved.provider.chatWithTools as NonNullable<LlmProvider['chatWithTools']>).call(resolved.provider, {
+        model: resolved.model,
+        messages,
+        maxTokens,
+        signal,
+        tools: toolset.specs,
+        runTool: (name, input) => toolset.run(name, input, { cloud }),
+        maxRounds: Math.max(1, options.maxRounds ?? (cloud ? 5 : 4)),
+        beforeRound,
+        afterRound,
+        ...(options.effort ? { effort: options.effort } : {}),
+        ...(options.onToken ? { onToken: options.onToken } : {}),
+        ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
+      });
+      this.usage.calls += result.rounds;
+      this.usage.usd += usd;
+      if (cloud) {
+        this.usage.cloudInputTokens += result.inputTokens;
+        this.usage.cloudOutputTokens += result.outputTokens;
+      } else {
+        this.usage.localInputTokens += result.inputTokens;
+        this.usage.localOutputTokens += result.outputTokens;
+      }
+      const route: ModelRoute = { ...resolved.route, reason: `${resolved.route.reason || 'Routed'} · ${result.toolCalls.length} lookup${result.toolCalls.length === 1 ? '' : 's'}` };
+      this.lastRouteValue = route;
+      return { text: result.text, route, usd, inputTokens: result.inputTokens, outputTokens: result.outputTokens, local: !cloud, rounds: result.rounds, toolCalls: result.toolCalls };
+    } catch (error) {
+      (settle as ((usd: number) => void) | null)?.(0);
       if (options.signal?.aborted) throw new LlmError('Cancelled', 'cancelled');
       const reason = error instanceof LlmError ? error.message : 'model call failed';
       this.lastRouteValue = DETERMINISTIC(`${resolved.route.label} failed (${reason}) — templates used`);

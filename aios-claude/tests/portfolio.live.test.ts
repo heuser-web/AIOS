@@ -9,9 +9,9 @@ import { PortfolioService, analyzeEnvDrift, buildEnvTemplatePatch, expandHome, l
  */
 const repoRoot = join(__dirname, '..');
 const config = loadConfig(repoRoot);
-const lifeswitch = config.projects.find((p) => p.id === 'lifeswitch');
-const lifeswitchRoot = lifeswitch ? expandHome(lifeswitch.path) : '';
-const hasLifeSwitch = Boolean(lifeswitch && existsSync(lifeswitchRoot));
+const autoinherit = config.projects.find((p) => p.id === 'autoinherit');
+const autoinheritRoot = autoinherit ? expandHome(autoinherit.path) : '';
+const hasAutoInherit = Boolean(autoinherit && existsSync(autoinheritRoot));
 
 describe('live portfolio (read-only)', () => {
   it('builds a snapshot of every active project; archived entries stay out', async () => {
@@ -31,18 +31,18 @@ describe('live portfolio (read-only)', () => {
     }
   }, 60_000);
 
-  it.skipIf(!hasLifeSwitch)('finds the undocumented CRM AI keys in LifeSwitch and builds an applicable patch', () => {
-    const env = lifeswitch?.env;
+  it.skipIf(!hasAutoInherit)('finds the undocumented CRM AI keys in AutoInherit and builds an applicable patch', () => {
+    const env = autoinherit?.env;
     expect(env).toBeDefined();
     if (!env) return;
-    const report = analyzeEnvDrift(lifeswitchRoot, env.template, env.scan);
+    const report = analyzeEnvDrift(autoinheritRoot, env.template, env.scan);
     const missing = report.missing.map((m) => m.key);
     if (process.env.AIOS_PRINT) {
       console.log(JSON.stringify(report.missing.map((m) => ({ key: m.key, category: m.category, hint: m.hint, ref: `${m.refs[0]?.file}:${m.refs[0]?.line}`, def: m.defaultValue })), null, 2));
     }
     expect(report.templateExists).toBe(true);
     expect(report.platform).toContain('NODE_ENV');
-    const patch = buildEnvTemplatePatch(lifeswitchRoot, report, { repoRelativeTemplate: env.template, date: '2026-10-17' });
+    const patch = buildEnvTemplatePatch(autoinheritRoot, report, { repoRelativeTemplate: env.template, date: '2026-10-17' });
     if (process.env.AIOS_PRINT && patch) console.log(patch.patch);
     // The keys the CRM launch checklist tells the founders to set, which the template lacks today.
     if (!report.documented.includes('CRM_AI_PROVIDER')) {

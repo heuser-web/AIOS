@@ -9,6 +9,15 @@ export interface RoutineInterrupt {
   text: string;
   severity: 'info' | 'warn' | 'critical';
   lobe?: Lobe;
+  /** The same news without firm names, people or meeting titles, for third-party push channels. */
+  publicText?: string;
+  /** How it travels to a phone: a digest always goes out; an interrupt only when no HUD is open. */
+  push?: { kind: 'digest' | 'interrupt'; title?: string; text?: string; publicText?: string };
+}
+
+export interface SchedulerOptions {
+  /** Called once per newly announced interrupt, with how many HUDs are listening (push notifications live here). */
+  deliver?: (item: RoutineInterrupt, listeners: number) => void;
 }
 
 export interface RoutineOutcome {
@@ -46,9 +55,10 @@ export interface RoutineInfo {
 type Listener = (event: PushEvent) => void;
 
 /**
- * In-process routine scheduler (the brainstem). Runs only while at least one HUD
- * is connected, pauses under the kill switch, and turns notable results into
- * proactive interrupts. It is a local scheduler — not Inngest — and says so.
+ * In-process routine scheduler (the brainstem). By default it runs only while at least one HUD
+ * is connected; started headless (AIOS_ALWAYS_ON=1) it runs for as long as the server does and
+ * hands its interrupts to the push channels. It pauses under the kill switch and turns notable
+ * results into proactive interrupts. It is a local scheduler — not Inngest — and says so.
  */
 export class RoutineScheduler {
   private readonly listeners = new Set<Listener>();
@@ -58,11 +68,13 @@ export class RoutineScheduler {
   private stopTimer: NodeJS.Timeout | null = null;
   private heartbeat: NodeJS.Timeout | null = null;
   private started = false;
+  private keepAlive = false;
 
   constructor(
     private readonly definitions: RoutineDefinition[],
     private readonly killSwitch: KillSwitch,
     private readonly announcedFile: string | null = null,
+    private readonly options: SchedulerOptions = {},
   ) {
     for (const def of definitions) {
       this.info.set(def.id, {
@@ -85,6 +97,21 @@ export class RoutineScheduler {
     return this.listeners.size;
   }
 
+  /** True when routines run with no HUD open. */
+  get headless(): boolean {
+    return this.keepAlive;
+  }
+
+  /** Runs the routines for as long as the process lives, HUD or not. */
+  startHeadless(): void {
+    this.keepAlive = true;
+    if (this.stopTimer) {
+      clearTimeout(this.stopTimer);
+      this.stopTimer = null;
+    }
+    if (!this.started) this.start();
+  }
+
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     if (this.stopTimer) {
@@ -94,7 +121,7 @@ export class RoutineScheduler {
     if (!this.started) this.start();
     return () => {
       this.listeners.delete(listener);
-      if (this.listeners.size === 0 && !this.stopTimer) {
+      if (this.listeners.size === 0 && !this.stopTimer && !this.keepAlive) {
         // Grace period so a page reload doesn't restart every routine.
         this.stopTimer = setTimeout(() => this.stop(), 30_000);
         this.stopTimer.unref?.();
@@ -145,6 +172,14 @@ export class RoutineScheduler {
     for (const def of this.definitions) if (this.info.get(def.id)?.enabled) this.schedule(def, def.initialDelayMs);
     this.heartbeat = setInterval(() => this.broadcast({ type: 'heartbeat', at: Date.now() }), 20_000);
     this.heartbeat.unref?.();
+  }
+
+  /** Stops every timer (tests and shutdown). */
+  dispose(): void {
+    this.keepAlive = false;
+    if (this.stopTimer) clearTimeout(this.stopTimer);
+    this.stopTimer = null;
+    this.stop();
   }
 
   private stop(): void {
@@ -200,6 +235,11 @@ export class RoutineScheduler {
       if (this.announced.length > 300) this.announced.splice(0, this.announced.length - 300);
       this.persistAnnounced();
       this.interrupt(item.text, item.severity, item.lobe);
+      try {
+        this.options.deliver?.(item, this.listeners.size);
+      } catch {
+        // a failed push never stops the brainstem
+      }
     }
   }
 

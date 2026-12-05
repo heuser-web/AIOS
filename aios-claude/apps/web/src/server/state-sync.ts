@@ -5,7 +5,7 @@ import { findRepoRoot } from '@aios/portfolio';
 import type { Collection, Db, MongoClient } from 'mongodb';
 
 /** Personal memory/profile snapshots. The shared board has authoritative collections. */
-const FILES = ['memory.json', 'profiles.json', 'announced.json', 'github-cache.json', 'audit.jsonl'] as const;
+const FILES = ['memory.json', 'profiles.json', 'announced.json', 'github-cache.json', 'audit.jsonl', 'ledger.json', 'commitments.json', 'dossier-overrides.json'] as const;
 const AUDIT_KEEP_BYTES = 512 * 1024;
 interface StateDoc { _id: string; body: string; updatedAt: Date; bytes: number; revision?: string }
 interface SyncState {
@@ -69,10 +69,10 @@ async function run(options: StateSyncOptions): Promise<void> {
   const state: SyncState = { ready: false };
   holder.__aiosStorage = state;
   const { MongoClient } = await import('mongodb');
-  const client: MongoClient = new MongoClient(uri, { appName: 'lifeswitch-hq', serverSelectionTimeoutMS: 8_000 });
+  const client: MongoClient = new MongoClient(uri, { appName: 'autoinherit-hq', serverSelectionTimeoutMS: 8_000 });
   try {
     await client.connect();
-    const db = client.db(process.env.AIOS_MONGODB_DB ?? 'lifeswitch_hq');
+    const db = client.db(process.env.AIOS_MONGODB_DB ?? 'autoinherit_hq');
     const collection: Collection<StateDoc> = db.collection<StateDoc>('aios_state');
     const dir = dataDir();
     mkdirSync(dir, { recursive: true });

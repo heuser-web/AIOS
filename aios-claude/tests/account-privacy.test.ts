@@ -47,9 +47,9 @@ describe('personal memory visibility', () => {
     const repoRoot = temp();
     const dataDir = temp();
     const raw = JSON.parse(readFileSync(join(__dirname, '..', 'aios.config.json'), 'utf8'));
-    raw.projects = raw.projects.filter((project: { id: string }) => project.id === 'lifeswitch');
+    raw.projects = raw.projects.filter((project: { id: string }) => project.id === 'autoinherit');
     delete raw.projects[0].github;
-    raw.projects[0].path = '/nonexistent/fixture-lifeswitch';
+    raw.projects[0].path = '/nonexistent/fixture-autoinherit';
     raw.projects[0].docs = [];
     raw.projects[0].planning = [];
     raw.discovery = { cursor: false };

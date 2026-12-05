@@ -41,9 +41,9 @@ export function LoginForm({ teamName, venture, members }: Props) {
   return (
     <main className={`login ${styles.login}`}>
       <form className={`login-card ${styles.card}`} onSubmit={(e) => void submit(e)} aria-labelledby="login-title">
-        <p className="login-eyebrow">{venture.toLowerCase() === 'lifeswitch' ? 'LIFESWITCH' : venture.toUpperCase()} / FOUNDERS’ WORKSPACE</p>
+        <p className="login-eyebrow">{venture.toLowerCase() === 'autoinherit' ? 'AUTOINHERIT' : venture.toUpperCase()} / FOUNDERS’ WORKSPACE</p>
         <h1 id="login-title">{teamName}</h1>
-        <p className="login-lede">Your shared space to build LifeSwitch. Stay in sync, work through ideas, and get help from a Jarvis that knows you.</p>
+        <p className="login-lede">Your shared space to build AutoInherit. Stay in sync, work through ideas, and get help from a Jarvis that knows you.</p>
         {members.length === 0 ? (
           <p className="login-error" role="alert">No founder can sign in yet: set AIOS_ACCESS_&lt;NAME&gt; for each founder on the server (at least 10 characters).</p>
         ) : (
@@ -66,7 +66,7 @@ export function LoginForm({ teamName, venture, members }: Props) {
             <button type="submit" className="login-go" disabled={busy || !code}>{busy ? 'Checking…' : 'Enter HQ'}</button>
           </>
         )}
-        <p className="login-foot">Your own sign-in. Your own Jarvis. One shared LifeSwitch workspace. You stay signed in for 30 days on this browser.</p>
+        <p className="login-foot">Your own sign-in. Your own Jarvis. One shared AutoInherit workspace. You stay signed in for 30 days on this browser.</p>
       </form>
     </main>
   );

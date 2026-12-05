@@ -1,7 +1,7 @@
 /** The public CRM destination only. The private sales-feed path/token never reaches a browser. */
 export function crmDestination(env: Record<string, string | undefined> = process.env): string | undefined {
-  const explicit = env.LIFESWITCH_CRM_URL?.trim();
-  const candidate = explicit || env.LIFESWITCH_SALES_FEED_URL;
+  const explicit = env.AUTOINHERIT_CRM_URL?.trim();
+  const candidate = explicit || env.AUTOINHERIT_SALES_FEED_URL;
   if (!candidate) return undefined;
   try {
     const url = new URL(candidate);

@@ -26,9 +26,9 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe('git porcelain', () => {
   it('parses branch tracking, renames and untracked entries', () => {
-    const out = ['## CRM...lifeswitch/CRM [ahead 2, behind 1]', ' M frontend/app/page.tsx', 'R  new name.ts', 'old name.ts', '?? .codex/', 'UU merge.ts', 'A  added.ts', ''].join('\0');
+    const out = ['## CRM...autoinherit/CRM [ahead 2, behind 1]', ' M frontend/app/page.tsx', 'R  new name.ts', 'old name.ts', '?? .codex/', 'UU merge.ts', 'A  added.ts', ''].join('\0');
     const s = parsePorcelainZ(out);
-    expect(s).toMatchObject({ branch: 'CRM', upstream: 'lifeswitch/CRM', ahead: 2, behind: 1 });
+    expect(s).toMatchObject({ branch: 'CRM', upstream: 'autoinherit/CRM', ahead: 2, behind: 1 });
     expect(s.files.map((f) => [f.kind, f.path])).toEqual([
       ['modified', 'frontend/app/page.tsx'],
       ['renamed', 'new name.ts'],
@@ -49,13 +49,13 @@ describe('git porcelain', () => {
 describe('GSD planning state', () => {
   it('reads frontmatter, key dates, open questions and the next step', () => {
     const md = [
-      '---', 'milestone_name: LifeSwitch CRM — Sales Core', 'status: complete', 'progress:', '  completed_phases: 10', '  total_phases: 10', '  percent: 100', '---', '',
+      '---', 'milestone_name: AutoInherit CRM — Sales Core', 'status: complete', 'progress:', '  completed_phases: 10', '  total_phases: 10', '  percent: 100', '---', '',
       '## Key Dates', '', '- Kill-criterion date: 2026-12-14', '- First usable sales loop (Phases 18–20): target about 2026-10-24', '',
       '## Open Questions (do not block planning)', '', '- Is production Atlas on the Free tier (no backups)?', '',
       '**Stopped At:** Milestone v2.0 complete. Next: the founders import the real lead list. Counsel items stay open.',
     ].join('\n');
     const p = parsePlanningState(md, 'STATE.md');
-    expect(p).toMatchObject({ milestone: 'LifeSwitch CRM — Sales Core', status: 'complete', percent: 100, completedPhases: 10, totalPhases: 10 });
+    expect(p).toMatchObject({ milestone: 'AutoInherit CRM — Sales Core', status: 'complete', percent: 100, completedPhases: 10, totalPhases: 10 });
     expect(p.keyDates).toEqual([
       { label: 'Kill-criterion date', date: '2026-12-14', approximate: false, line: 12 },
       { label: 'First usable sales loop (Phases 18–20)', date: '2026-10-24', approximate: true, line: 13 },

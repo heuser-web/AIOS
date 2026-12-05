@@ -152,6 +152,7 @@ export function discoverCursorProjects(config: AiosConfig, options: DiscoverOpti
       services: [],
       source: 'cursor' as const,
       archived: false,
+      formerIds: [],
     };
   });
 }

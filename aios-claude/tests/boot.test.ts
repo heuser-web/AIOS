@@ -16,7 +16,7 @@ function warm(patch: Partial<JarvisState> = {}): JarvisState {
   const portfolio = {
     projects: [
       { name: 'GoMojo', activity: { rank: 2 } },
-      { name: 'LifeSwitch', activity: { rank: 1 } },
+      { name: 'AutoInherit', activity: { rank: 1 } },
     ],
   };
   return {
@@ -45,7 +45,7 @@ describe('boot self-test', () => {
     expect(c.bus).toMatchObject({ state: 'ok', value: 'EVENT STREAM LINKED' });
     expect(c.router).toMatchObject({ state: 'ok', value: 'LOCAL · GEMMA4-AIOS' });
     expect(c.memory).toMatchObject({ state: 'ok', value: '5 TIERS · 546 RECORDS' });
-    expect(c.portfolio).toMatchObject({ state: 'ok', value: '2 PROJECTS · LIFESWITCH #1' });
+    expect(c.portfolio).toMatchObject({ state: 'ok', value: '2 PROJECTS · AUTOINHERIT #1' });
     expect(c.voice).toMatchObject({ state: 'ok', value: 'DANIEL · MACOS' });
     expect(c.stt).toMatchObject({ state: 'ok', value: 'WHISPER-BASE.EN · ON-DEVICE' });
     expect(c.renderer).toMatchObject({ state: 'ok', value: 'WEBGL2 · BLOOM' });

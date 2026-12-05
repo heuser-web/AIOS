@@ -34,8 +34,8 @@ export interface PlaybookEntry {
 const e = (category: PlaybookCategory, say: string, kind: IntentKind, why: string, project?: string): PlaybookEntry => ({ say, kind, category, why, ...(project ? { project } : {}) });
 
 /**
- * LifeSwitch HQ: the prompts both founders use. Other ventures were archived on 2026-10-19
- * (their prompts live in git history); this file is LifeSwitch-only so the shared HQ ships
+ * AutoInherit HQ: the prompts both founders use. Other ventures were archived on 2026-10-19
+ * (their prompts live in git history); this file is AutoInherit-only so the shared HQ ships
  * nothing about them.
  */
 export const PLAYBOOK: readonly PlaybookEntry[] = [
@@ -46,10 +46,10 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
   e('Daily command', 'Plan my day', 'focus', "Today's ladder, pushiest item first"),
   e('Daily command', 'Deadlines', 'deadlines', 'Sales loop, paid SKU, feature freeze and the kill criterion, read live from planning'),
   e('Daily command', 'How many days until the kill criterion?', 'deadlines', 'The countdown, to the day'),
-  e('Daily command', 'Is the LifeSwitch dev server up?', 'services', 'Health of the local dev server (on the Mac)'),
+  e('Daily command', 'Is the AutoInherit dev server up?', 'services', 'Health of the local dev server (on the Mac)'),
 
   // ── Sell ──────────────────────────────────────────────────────────────────
-  e('Sell', 'How are LifeSwitch sales?', 'sales', 'Conversations, pace, pilots, paying firms and the latest stage moves from the CRM'),
+  e('Sell', 'How are AutoInherit sales?', 'sales', 'Conversations, pace, pilots, paying firms and the latest stage moves from the CRM'),
   e('Sell', 'How many conversations have we logged?', 'sales', 'The count that decides December 14, with pace'),
   e('Sell', "What's in the pipeline?", 'sales', 'Firms by stage: Lead, Contacted, Conversation, demo, Pilot, Paying'),
   e('Sell', 'Any new leads?', 'sales', 'Website leads waiting in the CRM inbox'),
@@ -65,12 +65,12 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
   e('Sell', 'Write a follow-up for a firm that went quiet after the demo', 'ask', 'Two short paragraphs to paste into the CRM reply'),
   e('Sell', 'What must be true before a firm pays us?', 'ask', 'The checklist between a pilot and revenue'),
   e('Sell', 'What does the pro console sell to a law firm?', 'ask', 'The enterprise product in one breath'),
-  e('Sell', 'Walk me through the LifeSwitch pricing', 'ask', '$11 a month or $108 a year, the trial, and what Stripe must match'),
+  e('Sell', 'Walk me through the AutoInherit pricing', 'ask', '$11 a month or $108 a year, the trial, and what Stripe must match'),
 
   // ── Customers & relationships ─────────────────────────────────────────────
   e('Customers & relationships', 'Research the lead list', 'research', '114 researched firms: Nevada first, then the West Coast; how to read the confidence notes'),
   e('Customers & relationships', 'Research the wealth manager channel', 'research', 'Why RIAs are their own segment, cited'),
-  e('Customers & relationships', 'Research the lawyer problem', 'research', 'What a law firm needs from LifeSwitch before it says yes'),
+  e('Customers & relationships', 'Research the lawyer problem', 'research', 'What a law firm needs from AutoInherit before it says yes'),
   e('Customers & relationships', 'Who should we call first in Nevada?', 'ask', 'Fit ranking from the lead research, in one answer'),
   e('Customers & relationships', 'How do we keep leads to public business information only?', 'ask', 'The lead rules: no scraping behind logins, no guessed emails'),
   e('Customers & relationships', 'What did we decide about the attorney pilot?', 'research', 'Every pilot decision on file, cited'),
@@ -94,17 +94,17 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
   e('Founders', 'Should we split the twenty conversations by founder?', 'counsel', 'Who owns which segment, judged against the focus lock'),
 
   // ── Build & ship ──────────────────────────────────────────────────────────
-  e('Build & ship', 'Status on LifeSwitch', 'project_status', 'Branch, last commit, pull requests and planning position', 'lifeswitch'),
+  e('Build & ship', 'Status on AutoInherit', 'project_status', 'Branch, last commit, pull requests and planning position', 'autoinherit'),
   e('Build & ship', 'What shipped this week?', 'code_activity', 'Commits on the tracked branch and open pull requests'),
   e('Build & ship', 'Any open pull requests?', 'code_activity', 'What is waiting for review on GitHub'),
   e('Build & ship', 'Should we merge the CRM branch to main today?', 'counsel', 'The sales link is not live until it is; the trade-off, judged'),
-  e('Build & ship', 'Review the uncommitted changes in LifeSwitch', 'review_changes', 'Read-only diff review: credentials, conflict markers, debug output (on the Mac)', 'lifeswitch'),
-  e('Build & ship', 'How should I commit LifeSwitch?', 'commit_plan', 'Explicit-path staging plan, never git add -A (on the Mac)', 'lifeswitch'),
-  e('Build & ship', 'Check env drift in LifeSwitch', 'env_drift', 'Keys the code reads that .env.local.example never documents (on the Mac)', 'lifeswitch'),
-  e('Build & ship', 'Run the LifeSwitch tests', 'run_tests', 'The unit suite, behind your authorization (on the Mac)', 'lifeswitch'),
-  e('Build & ship', 'Apply the patch to LifeSwitch', 'apply_patch', 'Writes the drafted env template patch after a second authorization (on the Mac)', 'lifeswitch'),
+  e('Build & ship', 'Review the uncommitted changes in AutoInherit', 'review_changes', 'Read-only diff review: credentials, conflict markers, debug output (on the Mac)', 'autoinherit'),
+  e('Build & ship', 'How should I commit AutoInherit?', 'commit_plan', 'Explicit-path staging plan, never git add -A (on the Mac)', 'autoinherit'),
+  e('Build & ship', 'Check env drift in AutoInherit', 'env_drift', 'Keys the code reads that .env.local.example never documents (on the Mac)', 'autoinherit'),
+  e('Build & ship', 'Run the AutoInherit tests', 'run_tests', 'The unit suite, behind your authorization (on the Mac)', 'autoinherit'),
+  e('Build & ship', 'Apply the patch to AutoInherit', 'apply_patch', 'Writes the drafted env template patch after a second authorization (on the Mac)', 'autoinherit'),
   e('Build & ship', "What's the risk of keeping Legacy in localStorage for the pilot?", 'counsel', 'A cleared cache loses an estate plan; the trade-off, judged'),
-  e('Build & ship', 'Explain the two encryption layers in LifeSwitch', 'ask', 'Envelope encryption at rest and zero-knowledge sealing in the browser'),
+  e('Build & ship', 'Explain the two encryption layers in AutoInherit', 'ask', 'Envelope encryption at rest and zero-knowledge sealing in the browser'),
   e('Build & ship', 'Summarize the CRM focus lock rules', 'ask', 'One goal, three tasks a day, two-founder overrides'),
   e('Build & ship', 'Research the Stripe webhook setup', 'research', 'The five events and the signing secret, from the launch checklist'),
   e('Build & ship', 'Research the launch checklist', 'research', 'Render, Atlas, Resend, Stripe and legal steps, cited by line'),
@@ -119,14 +119,14 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
   e('Counsel', 'Gut check: should the pilot be ten clients or five?', 'counsel', 'Pilot size against the attorney calendar'),
   e('Counsel', 'Should we ship the will templates before a Nevada attorney reviews them?', 'counsel', 'The legal memo says no; hear it said plainly'),
   e('Counsel', 'Is it time to stop coding and sell?', 'counsel', 'The CRM is built; what is left is customers'),
-  e('Counsel', 'Should AIOS get a feature before LifeSwitch gets a customer?', 'counsel', 'The tool in service of the company, not the other way round'),
+  e('Counsel', 'Should AIOS get a feature before AutoInherit gets a customer?', 'counsel', 'The tool in service of the company, not the other way round'),
 
   // ── Memory & research ─────────────────────────────────────────────────────
   e('Memory & research', 'What do you remember about the kill criterion?', 'memory_search', 'Hybrid BM25 + vector recall, source-verified'),
   e('Memory & research', 'Recall the CRM AI provider decision', 'memory_search', 'Ollama in development, Claude in production'),
   e('Memory & research', 'Remember that the attorney pilot is paid', 'remember', 'Files a dated note both founders can later forget'),
   e('Memory & research', 'Forget that the attorney pilot is paid', 'forget', 'Removes the note and every turn that repeated it'),
-  e('Memory & research', 'What did we decide about the CRM AI provider?', 'research', 'From the CRM state file, cited', 'lifeswitch'),
+  e('Memory & research', 'What did we decide about the CRM AI provider?', 'research', 'From the CRM state file, cited', 'autoinherit'),
   e('Memory & research', 'Why did we decide the will ships first?', 'research', 'The 2026-09-15 decision, cited'),
   e('Memory & research', 'Look up the CAN-SPAM requirements', 'research', 'What cold email must carry, from the compliance notes'),
   e('Memory & research', 'Find the focus lock rules', 'research', 'One goal each, three tasks a day, cited'),
@@ -134,7 +134,7 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
   // ── Control ───────────────────────────────────────────────────────────────
   e('Control', 'What can you do?', 'help', 'Capabilities card and every command'),
   e('Control', 'Show me the playbook', 'playbook', 'Every tailored prompt on the panel'),
-  e('Control', 'Run the neural diagnostic', 'diagnostic', 'A real end-to-end run on LifeSwitch, stopping at the policy gate (on the Mac)'),
+  e('Control', 'Run the neural diagnostic', 'diagnostic', 'A real end-to-end run on AutoInherit, stopping at the policy gate (on the Mac)'),
   e('Control', 'Engage the kill switch', 'kill', 'Aborts running work, voids approvals, blocks execution'),
   e('Control', 'Release the kill switch', 'kill', 'Releases the switch and resumes execution'),
   e('Control', 'Authorize', 'approve', 'Approves the single pending card, bound to its argument hash'),
@@ -144,7 +144,7 @@ export const PLAYBOOK: readonly PlaybookEntry[] = [
 
 /** The categories that belong to one venture (research and open questions carry no project id in the grammar). */
 export const VENTURE_CATEGORIES: Record<string, readonly PlaybookCategory[]> = {
-  lifeswitch: PLAYBOOK_CATEGORIES,
+  autoinherit: PLAYBOOK_CATEGORIES,
 };
 
 /** Cross-venture categories every filter keeps. */

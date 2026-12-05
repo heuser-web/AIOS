@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'LifeSwitch HQ · J.A.R.V.I.S.',
-  description: "The LifeSwitch founders' command center: live sales against the kill criterion, a shared board, and a voice-first chief of staff.",
+  title: 'AutoInherit HQ · J.A.R.V.I.S.',
+  description: "The AutoInherit founders' command center: live sales against the kill criterion, a shared board, and a voice-first chief of staff.",
   robots: { index: false, follow: false },
 };
 

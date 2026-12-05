@@ -1,18 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { localStamp } from '@aios/portfolio';
 import type { ApprovalCard, CommandRequest, DecisionRequest, RoutePreference } from './events';
-import { activeVentures, personaFor, portfolioContext, projectName, sharedDiscussionContext, soleVenture, teamContext, type AgentDeps, type Resume, type RunEnv } from './context';
-import { annotateDates } from './dates';
+import { TOOL_NUDGE, TOOL_RULES, modelToolset } from './agent-tools';
+import { answerContext, focusLabel, trackAdvice } from './answer-context';
+import { activeVentures, personaFor, projectName, soleVenture, type AgentDeps, type Resume, type RunEnv } from './context';
 import { runDiagnostic } from './demo';
-import { dossierContext, dossiersMentioned } from './dossiers';
+import { dossiersMentioned } from './dossiers';
 import { CHECKOUT_INTENTS, COMMAND_EXAMPLES, parseIntent, spokenMembers, type Intent, type IntentKind } from './intents';
 import { buildSystemPrompt } from './jarvis-persona';
 import { RunCancelled, RunScope, type Emit } from './scope';
-import { brief, deadlines, focus, projectStatus, readSnapshot, services } from './workers/briefing';
+import { brief, deadlines, focus, projectStatus, services } from './workers/briefing';
 import { applyPatch, commitPlan, envDrift, reviewChanges } from './workers/coding';
 import { codeActivity } from './workers/code';
 import { investing, sales } from './workers/feeds';
-import { actorTag, forget, learn, recall, recentConversation, remember, retrieve } from './workers/memory';
+import { actorTag, forget, learn, pruneMemory, recall, remember } from './workers/memory';
+import { closeCommitment, listCommitments, promise } from './workers/commitments';
+import { refreshDossier } from './workers/dossier';
+import { addToCalendar, calendar, digestNow, trends } from './workers/insights';
 import { runTests } from './workers/operations';
 import { research } from './workers/research';
 import { counsel, playbook } from './workers/counsel';
@@ -38,7 +42,13 @@ interface ActiveRun {
 const CONTROL: ReadonlySet<IntentKind> = new Set(['approve', 'deny', 'cancel', 'kill']);
 /** Commands that would silently fall back to the active venture when they name an archived one. */
 const PARKED_CHECK: ReadonlySet<IntentKind> = new Set(['brief', 'project_status', 'deadlines', 'review_changes', 'env_drift', 'run_tests', 'commit_plan', 'apply_patch', 'code_activity', 'research', 'playbook', 'focus', 'investing']);
-const UNJOURNALED: ReadonlySet<IntentKind> = new Set(['help', 'cancel', 'kill', 'approve', 'deny', 'ask', 'memory_search', 'investing', 'sales', 'playbook', 'team_read', 'team_asks', 'code_activity']);
+const UNJOURNALED: ReadonlySet<IntentKind> = new Set([
+  'help', 'cancel', 'kill', 'approve', 'deny', 'ask', 'memory_search', 'investing', 'sales', 'playbook', 'team_read', 'team_asks', 'code_activity',
+  // Kept in their own stores (commitments, ledger) or about memory itself: an episode would only echo them.
+  'promise', 'commitments', 'commitment_close', 'trends', 'calendar', 'digest', 'off_record', 'prune_memory',
+]);
+/** How long "off the record" lasts without "back on the record". */
+const OFF_RECORD_MS = 2 * 60 * 60_000;
 
 
 function newRunId(): string {
@@ -54,6 +64,12 @@ export class Orchestrator {
   private active: ActiveRun | null = null;
   private readonly pending = new Map<string, PendingDecision>();
   private lastProject: string | null = null;
+  /** Until when this speaker is off the record (nothing journaled, learned or tracked). */
+  private offRecordUntil = 0;
+
+  get offRecord(): boolean {
+    return Date.now() < this.offRecordUntil;
+  }
 
   constructor(private readonly deps: AgentDeps) {
     deps.gateway.killSwitch.subscribe((state) => {
@@ -128,8 +144,14 @@ export class Orchestrator {
     if (this.active && !CONTROL.has(intent.kind)) {
       return this.quick(request, intent, emit, callsign, `One moment, ${callsign} — I'm mid-task. Say “cancel” if you'd like me to stop.`);
     }
+    if (intent.kind === 'off_record') {
+      this.offRecordUntil = intent.engage ? Date.now() + OFF_RECORD_MS : 0;
+      return this.quick(request, intent, emit, callsign, intent.engage
+        ? `Off the record for two hours, ${callsign}: nothing you say is kept or learned until you say “back on the record”.`
+        : `Back on the record, ${callsign}.`);
+    }
 
-    // A parked venture gets a straight answer, not a LifeSwitch brief in disguise.
+    // A parked venture gets a straight answer, not a AutoInherit brief in disguise.
     const parked = PARKED_CHECK.has(intent.kind) ? portfolio.findArchived(request.text) : undefined;
     if (parked && !portfolio.findProject(request.text)) {
       const focus = projectName(this.deps, soleVenture(this.deps)) || 'the active venture';
@@ -155,6 +177,7 @@ export class Orchestrator {
       scope,
       callsign,
       route,
+      offRecord: () => this.offRecord,
       awaitDecision: (card, resume) => {
         awaiting = true;
         this.pending.set(card.id, { card, resume, runId, callsign, route, createdAt: Date.now(), reminded: false });
@@ -210,6 +233,7 @@ export class Orchestrator {
       scope,
       callsign,
       route: entry.route,
+      offRecord: () => this.offRecord,
       awaitDecision: (card, resume) => {
         this.pending.set(card.id, { card, resume, runId, callsign, route: entry.route, createdAt: Date.now(), reminded: false });
       },
@@ -326,8 +350,32 @@ export class Orchestrator {
         return teamAsks(env, intent.of);
       case 'code_activity':
         return codeActivity(env, intent.project ? track(intent.project) : this.lastProject ?? undefined);
+      case 'promise':
+        return promise(env, intent.text, intent.due, via);
+      case 'commitments':
+        return listCommitments(env);
+      case 'commitment_close': {
+        // "I've finished the calendar redesign" that matches nothing open is just news: answer it.
+        const closed = await closeCommitment(env, intent.query, intent.status, Boolean(intent.statement));
+        if (!closed && intent.statement) return ask(env, intent.statement, this.lastProject ?? undefined);
+        return;
+      }
+      case 'trends':
+        return trends(env, intent.project ? track(intent.project) : undefined);
+      case 'calendar':
+        return calendar(env);
+      case 'calendar_add':
+        return addToCalendar(env, { title: intent.title, date: intent.date, start: intent.start, end: intent.end, calendar: intent.calendar });
+      case 'digest':
+        return digestNow(env);
+      case 'refresh_dossier':
+        return refreshDossier(env, intent.project ? track(intent.project) : this.lastProject ?? undefined);
+      case 'prune_memory':
+        return pruneMemory(env);
       case 'ask':
         return ask(env, intent.question, this.lastProject ?? undefined);
+      case 'off_record':
+        return;
       case 'approve':
       case 'deny':
       case 'cancel':
@@ -339,6 +387,7 @@ export class Orchestrator {
   /** Working memory for the conversation, episodic memory for what AIOS did. */
   private journal(command: string, kind: IntentKind | 'decision', spoken: string[], runId: string, project?: string): void {
     const { memory } = this.deps;
+    if (this.offRecord) return;
     const reply = spoken.join(' ').trim();
     // A forget turn repeats what was forgotten, so it is not kept even as conversation.
     if (!reply || kind === 'forget') return;
@@ -386,42 +435,34 @@ async function ask(env: RunEnv, question: string, lastProject?: string): Promise
   const { scope, callsign, router, portfolio } = env;
   scope.phase('THINKING');
   scope.lobe('orchestrator', 1, 'Open question');
-  const plan = scope.step('orchestrator', 'Plan: open question', { detail: 'Dossiers → recall → portfolio context → routed model' });
-  const hits = await retrieve(env, question, { limit: 6, parentId: plan.id });
-  const snapshot = await readSnapshot(env, plan.id);
+  const plan = scope.step('orchestrator', 'Plan: open question', { detail: 'Live state → dossiers → recall → model with lookups' });
   // The ventures the question names get their full dossier; the one in conversation (or the team's one venture) gets it too.
   const active = activeVentures(env);
   const focus = dossiersMentioned(question, (t) => portfolio.findProject(t)?.id, active);
   const sole = soleVenture(env);
   if (!focus.length && (lastProject ?? sole)) focus.push((lastProject ?? sole) as string);
-  plan.done(focus.length ? `Dossier: ${focus.join(', ')}` : 'Compact dossiers');
-  const conversation = recentConversation(env, 6);
-  const context = annotateDates([
-    teamContext(env),
-    sharedDiscussionContext(env, 9000, question),
-    `Ventures (dossiers written 2026-10-19):\n${dossierContext({ focus, budgetChars: focus.length ? 8_500 : 4_500, active })}`,
-    snapshot ? `Live portfolio:\n${portfolioContext(snapshot)}` : '',
-    hits.length ? `Memories:\n${hits.map((h) => `- (${h.record.tier}${h.record.project ? `, ${h.record.project}` : ''}) ${h.record.text.slice(0, 400)}`).join('\n')}` : '',
-    conversation ? `Recent conversation:\n${conversation}` : '',
-  ].filter(Boolean).join('\n\n'));
-  const task = question.split(/\s+/).length > 14 || /\b(?:why|how|plan|strategy|compare|should|recommend|explain|summari[sz]e|draft|write)\b/i.test(question) ? 'reason' : 'voice';
-  const step = scope.step('orchestrator', 'Compose answer', { detail: task === 'reason' ? 'Reasoning route' : 'Voice route' });
-  const completion = await router.complete(
+  const { context } = await answerContext(env, question, { focus, dossierChars: focus.length ? 7_000 : 4_000, planId: plan.id, turns: 6 });
+  plan.done(focus.length ? `Focus: ${focusLabel(env, focus)}` : 'Compact dossiers');
+  const task = question.split(/\s+/).length > 14 || /\b(?:why|how|plan|strategy|compare|should|recommend|explain|summari[sz]e|draft|write|trend|doing|behind|track|pace|week|month)\b/i.test(question) ? 'reason' : 'voice';
+  const step = scope.step('orchestrator', 'Compose answer', { detail: task === 'reason' ? 'Reasoning route · may look things up' : 'Voice route · may look things up' });
+  const completion = await router.completeWithTools(
     task,
     [
-      { role: 'system', content: buildSystemPrompt(personaFor(env)) },
-      { role: 'user', content: `CONTEXT:\n${context}\n\nOWNER: ${question}` },
+      { role: 'system', content: `${buildSystemPrompt({ ...personaFor(env), tools: true })}\n\n${TOOL_RULES}` },
+      { role: 'user', content: `CONTEXT:\n${context}\n\nOWNER: ${question}\n\n${TOOL_NUDGE}` },
     ],
-    { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t), maxTokens: task === 'reason' ? 440 : 240 },
+    modelToolset(env),
+    { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t), maxTokens: task === 'reason' ? 700 : 360, maxRounds: task === 'reason' ? 4 : 3, effort: task === 'reason' ? 'medium' : 'low' },
   );
   if (!completion) {
     step.skip(router.lastRoute?.reason ?? 'No model online');
     scope.say(`I don't have a language model online for open questions, ${callsign} — start Ollama or set a cloud key. Meanwhile I can brief you, research your documents, or run the diagnostic.`);
     return;
   }
-  step.done(completion.route.label);
+  step.done(`${completion.route.label}${completion.toolCalls.length ? ` · ${completion.toolCalls.length} lookup${completion.toolCalls.length === 1 ? '' : 's'}` : ''}`);
   scope.model(completion.route);
   scope.cost(completion.usd, completion.inputTokens, completion.outputTokens, completion.route.model, completion.local);
   scope.say(completion.text || `I'm afraid I drew a blank, ${callsign}.`);
+  if (completion.text) trackAdvice(env, completion.text, 'ask');
   if (env.route !== 'deterministic') await learn(env, question);
 }

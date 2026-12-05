@@ -11,22 +11,30 @@ export function encodeClaudeProjectDir(absPath: string): string {
  * Counts retained Claude Code sessions for a project from file names and mtimes only;
  * transcripts are never opened.
  */
-export function claudeSessionStats(absPath: string, claudeHome = join(homedir(), '.claude')): { sessions: number; lastSessionAt: number | null } {
+export function claudeSessionStats(
+  absPath: string,
+  claudeHome = join(homedir(), '.claude'),
+  now = Date.now(),
+): { sessions: number; lastSessionAt: number | null; sessions7d: number } {
   const dir = join(claudeHome, 'projects', encodeClaudeProjectDir(absPath));
-  if (!existsSync(dir)) return { sessions: 0, lastSessionAt: null };
+  if (!existsSync(dir)) return { sessions: 0, lastSessionAt: null, sessions7d: 0 };
   let sessions = 0;
+  let sessions7d = 0;
   let last: number | null = null;
+  const weekAgo = now - 7 * 86_400_000;
   try {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
       sessions += 1;
+      // File times only: transcripts are never opened.
       const mtime = statSync(join(dir, entry.name)).mtimeMs;
+      if (mtime >= weekAgo) sessions7d += 1;
       if (last === null || mtime > last) last = mtime;
     }
   } catch {
-    return { sessions: 0, lastSessionAt: null };
+    return { sessions: 0, lastSessionAt: null, sessions7d: 0 };
   }
-  return { sessions, lastSessionAt: last === null ? null : Math.round(last) };
+  return { sessions, lastSessionAt: last === null ? null : Math.round(last), sessions7d };
 }
 
 /**

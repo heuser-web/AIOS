@@ -5,13 +5,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { BrainEventSchema, createRuntime, type BrainEvent } from '@aios/agents';
 
 /**
- * The hosted HQ as it runs on Render: no LifeSwitch checkout, no shell, no Ollama, two
- * founders. LifeSwitch is read through a mocked GitHub; everything else is the real runtime.
+ * The hosted HQ as it runs on Render: no AutoInherit checkout, no shell, no Ollama, two
+ * founders. AutoInherit is read through a mocked GitHub; everything else is the real runtime.
  */
 
 const STATE_MD = [
   '---',
-  'milestone_name: LifeSwitch CRM — Sales Core',
+  'milestone_name: AutoInherit CRM — Sales Core',
   'status: complete',
   'progress:',
   '  percent: 100',
@@ -27,7 +27,7 @@ const STATE_MD = [
   '',
   '**Stopped At:** Milestone v2.0 (Sales Core) complete. Next: the founders import the real lead list. Counsel items stay open.',
 ].join('\n');
-const README_MD = '# LifeSwitch\n\nA digital estate vault.\n\n## The switch\n\nA quorum + timer + veto release to a named fiduciary.\n';
+const README_MD = '# AutoInherit\n\nA digital estate vault.\n\n## The switch\n\nA quorum + timer + veto release to a named fiduciary.\n';
 
 const now = Date.now();
 const COMMITS = [
@@ -51,11 +51,11 @@ const fakeGithub: typeof fetch = async (input, init) => {
   return new Response('{"message":"Not Found"}', { status: 404 });
 };
 
-// The real config, with LifeSwitch moved off this machine: exactly what the server sees.
+// The real config, with AutoInherit moved off this machine: exactly what the server sees.
 const repoRoot = mkdtempSync(join(tmpdir(), 'aios-hosted-repo-'));
 const dataDir = mkdtempSync(join(tmpdir(), 'aios-hosted-data-'));
 const config = JSON.parse(readFileSync(join(__dirname, '..', 'aios.config.json'), 'utf8')) as { projects: Array<{ id: string; path: string }> };
-config.projects.find((p) => p.id === 'lifeswitch')!.path = '/nonexistent/LifeSwitch';
+config.projects.find((p) => p.id === 'autoinherit')!.path = '/nonexistent/AutoInherit';
 writeFileSync(join(repoRoot, 'aios.config.json'), JSON.stringify(config));
 afterAll(() => {
   rmSync(repoRoot, { recursive: true, force: true });
@@ -84,10 +84,10 @@ describe('hosted HQ (no checkout, two founders, GitHub mirror)', () => {
     expect(runtime.portfolio.allowedRoots()).toEqual([]);
   });
 
-  it('reads LifeSwitch through GitHub: branch, commits, pull requests, planning and dates', async () => {
+  it('reads AutoInherit through GitHub: branch, commits, pull requests, planning and dates', async () => {
     await runtime.ready;
     const snapshot = await runtime.portfolio.snapshot(true);
-    const ls = snapshot.projects.find((p) => p.id === 'lifeswitch')!;
+    const ls = snapshot.projects.find((p) => p.id === 'autoinherit')!;
     expect(ls.exists).toBe(false);
     expect(ls.path).toBe('github.com/heuser-web/LifeSwitch (CRM)');
     expect(ls.github?.ok).toBe(true);
@@ -95,7 +95,7 @@ describe('hosted HQ (no checkout, two founders, GitHub mirror)', () => {
     expect(ls.git?.lastCommit?.short).toBe('d5f6b01');
     expect(ls.git?.dirty).toBe(0);
     expect(ls.github?.pulls[0]?.number).toBe(4);
-    expect(ls.planning[0]?.milestone).toBe('LifeSwitch CRM — Sales Core');
+    expect(ls.planning[0]?.milestone).toBe('AutoInherit CRM — Sales Core');
     expect(snapshot.deadlines.map((d) => d.label)).toEqual(expect.arrayContaining(['Kill-criterion date']));
     expect(ls.blockers).not.toContain('path not found');
     // Loopback services live on the owner's Mac; the server does not probe them.
@@ -106,7 +106,7 @@ describe('hosted HQ (no checkout, two founders, GitHub mirror)', () => {
   it('folds the mirrored documents into memory and verifies seeds against them', async () => {
     await runtime.ready;
     expect(runtime.archival.documents).toBeGreaterThanOrEqual(2);
-    const arc = runtime.memory.list({ tier: 'archival', project: 'lifeswitch' });
+    const arc = runtime.memory.list({ tier: 'archival', project: 'autoinherit' });
     expect(arc.some((r) => r.source?.path === 'github:heuser-web/LifeSwitch@CRM/README.md')).toBe(true);
     const kill = runtime.memory.get('seed:ls-kill-criterion');
     expect(kill?.verified).toBe(true);
@@ -132,7 +132,7 @@ describe('hosted HQ (no checkout, two founders, GitHub mirror)', () => {
     const asks = await ask('jansen', 'What does Roman need from me?');
     expect(asks.said).toMatch(/^One ask waiting on you, Jansen\. The oldest, from Roman just now: Send the pilot terms\./);
     const brief = await ask('jansen', 'Brief me');
-    expect(brief.said).toMatch(/^Jansen, \d+ days to LifeSwitch's kill criterion, and I can't count conversations until the sales link is connected\. Roman left you one open ask; the latest: Send the pilot terms\./);
+    expect(brief.said).toMatch(/^Jansen, (?:\d+|[a-z-]+) days? to AutoInherit's kill criterion, and I can't count conversations until the sales link is connected\. Roman left you one open ask; the latest: Send the pilot terms\./);
     const focus = await ask('jansen', 'What should I focus on today?');
     expect(focus.said).toMatch(/^Today, Jansen: Answer Roman's ask from just now: Send the pilot terms\./);
     const ask_ = runtime.team!.list().find((m) => m.kind === 'ask')!;
@@ -143,11 +143,11 @@ describe('hosted HQ (no checkout, two founders, GitHub mirror)', () => {
   it('answers code questions from GitHub, and sends checkout work to the Mac', async () => {
     const shipped = await ask('jansen', 'What shipped this week?');
     expect(shipped.said).toMatch(/^Two commits landed on CRM this week, Jansen; the latest, 2 hours ago, by Roman Heuser: “private sales link for a founder's own dashboard”\. One open pull request; the most recent is “CRM: sales link to production” from heuser-web\.$/);
-    const tests = await ask('jansen', 'Run the LifeSwitch tests');
-    expect(tests.said).toMatch(/^That one runs on Roman's Mac, where the LifeSwitch checkout lives, Jansen\./);
+    const tests = await ask('jansen', 'Run the AutoInherit tests');
+    expect(tests.said).toMatch(/^That one runs on Roman's Mac, where the AutoInherit checkout lives, Jansen\./);
     expect(runtime.pendingApprovals()).toEqual([]);
-    const status = await ask('roman', 'Status on LifeSwitch');
-    expect(status.said).toMatch(/^LifeSwitch is on CRM on GitHub, with one open pull request; the last commit landed 2 hours ago: “private sales link for a founder's own dashboard”\./);
+    const status = await ask('roman', 'Status on AutoInherit');
+    expect(status.said).toMatch(/^AutoInherit is on CRM on GitHub, with one open pull request; the last commit landed 2 hours ago: “private sales link for a founder's own dashboard”\./);
   });
 
   it('keeps each founder’s conversation and status their own', async () => {
@@ -157,7 +157,7 @@ describe('hosted HQ (no checkout, two founders, GitHub mirror)', () => {
     expect(working.every((r) => r.tags.some((t) => t.startsWith('actor:')))).toBe(true);
     expect(runtime.orchestratorFor('jansen')).not.toBe(runtime.orchestratorFor('roman'));
     const status = await runtime.status('jansen');
-    expect(status.team).toMatchObject({ name: 'LifeSwitch HQ', venture: 'lifeswitch', hosted: true, me: 'jansen' });
+    expect(status.team).toMatchObject({ name: 'AutoInherit HQ', venture: 'autoinherit', hosted: true, me: 'jansen' });
     expect(status.owner).toBe('Jansen');
   });
 

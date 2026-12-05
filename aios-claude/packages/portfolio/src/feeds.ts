@@ -12,7 +12,7 @@ import {
  *
  * - Investing: the Investor Council's own API (GET /api/account and
  *   /api/positions). AIOS holds no brokerage keys; the API already has them.
- * - Sales: LifeSwitch's private sales link. The link carries a token, so it
+ * - Sales: AutoInherit's private sales link. The link carries a token, so it
  *   lives in an env var and is never logged, shown or put in a tool's args.
  *
  * Both are read-only GETs with short timeouts and never send credentials of
@@ -90,7 +90,7 @@ export async function readInvestorAccount(
   };
 }
 
-/** Only a LifeSwitch sales link is accepted: https, or plain http on this machine for a dev server. */
+/** Only a AutoInherit sales link is accepted: https, or plain http on this machine for a dev server. */
 export function isSalesFeedUrl(raw: string): boolean {
   let url: URL;
   try {
@@ -112,15 +112,15 @@ export async function readSalesFeed(
   const checkedAt = (options.now ?? Date.now)();
   const url = env[feed.urlEnv]?.trim();
   if (!url) return { project: feed.project, ok: false, checkedAt, feed: null, detail: `No sales link yet: make one in the CRM's Team settings and set ${feed.urlEnv}` };
-  if (!isSalesFeedUrl(url)) return { project: feed.project, ok: false, checkedAt, feed: null, detail: `${feed.urlEnv} isn't a LifeSwitch sales link` };
+  if (!isSalesFeedUrl(url)) return { project: feed.project, ok: false, checkedAt, feed: null, detail: `${feed.urlEnv} isn't a AutoInherit sales link` };
   try {
-    const body = SalesFeedSchema.parse(await getJson(options.fetch ?? fetch, url, options.timeoutMs ?? 8_000, 'The LifeSwitch sales link'));
+    const body = SalesFeedSchema.parse(await getJson(options.fetch ?? fetch, url, options.timeoutMs ?? 8_000, 'The AutoInherit sales link'));
     return { project: feed.project, ok: true, checkedAt, feed: body };
   } catch (error) {
-    const detail = failure(error, 'The LifeSwitch sales link');
+    const detail = failure(error, 'The AutoInherit sales link');
     return {
       project: feed.project, ok: false, checkedAt, feed: null,
-      detail: detail.endsWith('404') ? 'The LifeSwitch sales link was turned off or replaced; make a new one in the CRM' : detail,
+      detail: detail.endsWith('404') ? 'The AutoInherit sales link was turned off or replaced; make a new one in the CRM' : detail,
     };
   }
 }

@@ -148,7 +148,7 @@ function ProjectCard({ project }: { project: ProjectSnapshot }) {
 
 const signed = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(2)}%`;
 
-/** Investor account and LifeSwitch sales, as the last snapshot read them. Each row asks for the full report. */
+/** Investor account and AutoInherit sales, as the last snapshot read them. Each row asks for the full report. */
 function FeedsList({ feeds }: { feeds: FeedsSnapshot }) {
   const controller = useController();
   const rows: Array<{ id: string; name: string; ok: boolean; summary: string; ask: string }> = [];
@@ -163,7 +163,7 @@ function FeedsList({ feeds }: { feeds: FeedsSnapshot }) {
   if (sales) {
     const k = sales.feed?.killCriterion;
     rows.push({
-      id: 'sales', name: 'LifeSwitch sales', ok: sales.ok, ask: 'How are LifeSwitch sales?',
+      id: 'sales', name: 'AutoInherit sales', ok: sales.ok, ask: 'How are AutoInherit sales?',
       summary: k ? `${k.conversations.total}/${k.conversations.target} conversations · pilot ${k.pilot.best}/${k.pilot.target} · paying ${k.paying.count}/${k.paying.target}` : sales.detail ?? 'unavailable',
     });
   }

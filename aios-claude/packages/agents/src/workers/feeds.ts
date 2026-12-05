@@ -153,7 +153,7 @@ export async function sales(env: RunEnv): Promise<void> {
   const { scope, callsign } = env;
   scope.route('orchestrator', 'operations');
   scope.lobe('operations', 1, 'Sales numbers');
-  const { result } = await scope.tool<SalesSnapshot | null>('operations', 'Read the LifeSwitch sales link', { tool: 'sales.snapshot', args: { force: true } });
+  const { result } = await scope.tool<SalesSnapshot | null>('operations', 'Read the AutoInherit sales link', { tool: 'sales.snapshot', args: { force: true } });
   if (result.status !== 'ok') {
     scope.say(`I couldn't read the sales numbers, ${callsign}.`);
     return;
@@ -164,7 +164,7 @@ export async function sales(env: RunEnv): Promise<void> {
     return;
   }
   const name = projectName(env, snap.project);
-  const urlEnv = env.portfolio.config.feeds.sales?.urlEnv ?? 'LIFESWITCH_SALES_FEED_URL';
+  const urlEnv = env.portfolio.config.feeds.sales?.urlEnv ?? 'AUTOINHERIT_SALES_FEED_URL';
   if (!snap.ok && !env.portfolio.salesLinkSet()) {
     // Variable names read badly aloud: the steps go on screen.
     scope.artifact({

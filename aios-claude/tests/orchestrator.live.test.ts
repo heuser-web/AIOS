@@ -7,13 +7,13 @@ import { expandHome, loadConfig } from '@aios/portfolio';
 
 /**
  * End-to-end against the owner's real projects (read-only; the approved step runs
- * LifeSwitch's unit suite, which writes nothing). AIOS's own state (memory, audit,
+ * AutoInherit's unit suite, which writes nothing). AIOS's own state (memory, audit,
  * outbox) goes to a temp dir, so tests never write into the live .aios.
- * Skips when LifeSwitch is not on this machine.
+ * Skips when AutoInherit is not on this machine.
  */
 const repoRoot = join(__dirname, '..');
-const lifeswitch = loadConfig(repoRoot).projects.find((p) => p.id === 'lifeswitch');
-const available = Boolean(lifeswitch && existsSync(expandHome(lifeswitch.path)));
+const autoinherit = loadConfig(repoRoot).projects.find((p) => p.id === 'autoinherit');
+const available = Boolean(autoinherit && existsSync(expandHome(autoinherit.path)));
 const print = Boolean(process.env.AIOS_PRINT);
 
 function collector() {
@@ -38,7 +38,7 @@ describe.skipIf(!available)('orchestrator on live data', () => {
   });
 
   it('briefs, reports status and audits env drift', async () => {
-    for (const text of ['Brief me', 'Status on GoMojo', 'Check env drift in LifeSwitch', 'Deadlines', 'How should I commit GoMojo?', 'What do you remember about the kill criterion?']) {
+    for (const text of ['Brief me', 'Status on GoMojo', 'Check env drift in AutoInherit', 'Deadlines', 'How should I commit GoMojo?', 'What do you remember about the kill criterion?']) {
       const { emit, said, events } = collector();
       await runtime.orchestrator.run({ text, source: 'text' }, emit, new AbortController().signal);
       if (print) console.log(`\n> ${text}\n${said().join('\n')}`);

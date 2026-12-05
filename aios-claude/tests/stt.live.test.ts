@@ -19,7 +19,7 @@ const hasSay = process.platform === 'darwin' && existsSync('/usr/bin/say');
 const dir = mkdtempSync(join(tmpdir(), 'aios-stt-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-const projects: Record<string, string> = { lifeswitch: 'lifeswitch', gomojo: 'gomojo', roblox: 'roblox' };
+const projects: Record<string, string> = { autoinherit: 'autoinherit', gomojo: 'gomojo', roblox: 'roblox' };
 const findProject = (text: string) => Object.entries(projects).find(([name]) => text.toLowerCase().includes(name))?.[1];
 
 function speak(text: string, rate: number): Float32Array {
@@ -32,7 +32,7 @@ function speak(text: string, rate: number): Float32Array {
 describe.skipIf(!cached || !hasSay)('local Whisper (live)', () => {
   it.each([
     ['Jarvis, brief me.', 48_000, { kind: 'brief' }],
-    ['Check env drift in LifeSwitch.', 22_050, { kind: 'env_drift', project: 'lifeswitch' }],
+    ['Check env drift in AutoInherit.', 22_050, { kind: 'env_drift', project: 'autoinherit' }],
     ['How should I commit the Roblox kit?', 44_100, { kind: 'commit_plan', project: 'roblox' }],
     ['Status on GoMojo.', 16_000, { kind: 'project_status', project: 'gomojo' }],
   ])('"%s" (%i Hz) → the right command', async (spoken, rate, intent) => {
