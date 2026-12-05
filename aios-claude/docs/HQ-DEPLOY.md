@@ -1,6 +1,6 @@
 # LifeSwitch HQ on Render
 
-The shared workspace lives in `heuser-web/AIOS`, branch `lifeswitch-hq`. The CRM lives in the separate `heuser-web/LifeSwitch` repository. Deploying HQ does not deploy the CRM or create CRM memberships.
+The shared workspace lives in `heuser-web/AIOS`, branch `codex/lifeswitch-founder-workspace`. The CRM lives in the separate `heuser-web/LifeSwitch` repository. Deploying HQ does not deploy the CRM or create CRM memberships.
 
 ## What this release adds
 
@@ -16,7 +16,7 @@ In CRM → Settings → Team, create or retrieve a sales feed through the existi
 
 ## 2. Create or update HQ
 
-Use the root `render.yaml` Blueprint from `heuser-web/AIOS`, branch `lifeswitch-hq`. Reuse an existing HQ service if one exists. The build is `npm ci && npm run build`, root directory `aios-claude`, start command `npm run start:hosted`, health path `/api/health`.
+Use the root `render.yaml` Blueprint from `heuser-web/AIOS`, branch `codex/lifeswitch-founder-workspace`. Reuse an existing HQ service if one exists. The build is `npm ci && npm run build`, root directory `aios-claude`, start command `npm run start:hosted`, health path `/api/health`.
 
 The blueprint retains the Free instance default. Free services sleep after 15 idle minutes and can take about a minute to resume. For the everyday experience requested here, choose an always-on paid instance after reviewing the cost in Render. This release does not automatically upgrade billing. [Render’s free-instance limitations](https://render.com/docs/free).
 
@@ -33,7 +33,8 @@ Set these in Render’s environment panel:
 | `LIFESWITCH_CRM_URL` | Public CRM URL ending in `/crm` |
 | `LIFESWITCH_SALES_FEED_URL` | Private public-HTTPS sales feed URL |
 | `GITHUB_TOKEN` | Fine-grained read-only access to the LifeSwitch repository |
-| `ANTHROPIC_API_KEY` | Jarvis’s open-ended reasoning; messages work without it |
+| `OPENAI_API_KEY` | Jarvis’s open-ended reasoning (the Blueprint selects OpenAI `o3-mini`); messages work without it. For live lookups instead, set `AIOS_CLOUD_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` |
+| `AIOS_GOOGLE_*` | Optional: the personal and shared Google calendars. On Roman's Mac, `npm run calendar:connect -- --print-env` prints the values |
 
 Use a Mongo database user limited to the HQ database and allow Render’s documented outbound addresses in Atlas. Do not reuse the CRM’s vault-database credential. The blueprint also configures the model provider, spending limit and browser speech fallback.
 
@@ -73,4 +74,16 @@ AIOS_TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm test
 
 `scripts/hq-e2e.mjs` runs the two-browser workspace tests against a hosted test server. Give it `HQ_URL`, `HQ_ROMAN`, and `HQ_JANSEN`. Use temporary `AIOS_DATA_DIR` and a throwaway `AIOS_MONGODB_DB`; tests intentionally post messages and change profiles.
 
-To link Roman’s local Jarvis after deployment, set `AIOS_HQ_URL` and `AIOS_HQ_CODE` in the local app environment. The local HUD and shared web workspace then use the same board.
+## Each founder's laptop
+
+Both founders can run the full AIOS on their own laptop, linked to the HQ so they share one board:
+
+```sh
+git clone https://github.com/heuser-web/AIOS.git && cd AIOS/aios-claude
+git checkout codex/lifeswitch-founder-workspace
+npm install
+cp .env.example apps/web/.env.local   # then fill it in
+npm run jarvis                          # http://127.0.0.1:3330
+```
+
+In `apps/web/.env.local`, each founder sets `AIOS_HQ_URL` (the HQ address), `AIOS_HQ_CODE` (their own access code) and, on any laptop that is not Roman's, `AIOS_LOCAL_MEMBER` (`jansen`). `aios.config.json` is shared through git, so without `AIOS_LOCAL_MEMBER` a clone acts as Roman. The local HUD and the shared web workspace then use the same board; either founder can also just open the HQ address in a browser.
