@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { MemoryHit } from '@aios/memory';
 import type { CalendarSnapshot, PortfolioSnapshot, SalesSnapshot } from '@aios/portfolio';
 import type { Commitment } from './commitments';
+import { dailyQuota, firmLine } from './selling';
 import { projectName, soleVenture, type RunEnv } from './context';
 import type { ModelToolset } from './router';
 import type { TeamMessage } from './team';
@@ -49,9 +50,31 @@ function salesText(snapshot: SalesSnapshot | null, cloud: boolean): string {
     `Pipeline: ${Object.entries(f.pipeline).map(([stage, n]) => `${stage} ${n}`).join(', ')}.`,
     `Outreach touches: ${f.touches.thisWeek} this week, ${f.touches.total} total. This founder's week (from ${f.mine.weekStart}): ${f.mine.conversations.done}/${f.mine.conversations.target} conversations, ${f.mine.touches.done}/${f.mine.touches.target} touches.`,
     `New website leads waiting: ${f.inbound.newLeads}.`,
+    ...planText(f, cloud),
     `Stage moves in the recent window: ${f.recentMoves.length ? f.recentMoves.slice(0, 12).map((m) => `${m.at.slice(0, 10)} ${cloud ? 'a firm' : m.firm}: ${m.from ?? 'new'} → ${m.to}${m.by ? ` (by ${m.by})` : ''}`).join('; ') : 'none'}.`,
   ];
   return lines.join('\n');
+}
+
+/** Today's call list from the CRM's Today view, with today's touch quota (firm names off for cloud models). */
+function planText(f: NonNullable<SalesSnapshot['feed']>, cloud: boolean): string[] {
+  const quota = dailyQuota(f);
+  const lines: string[] = [];
+  if (quota) lines.push(`Today's outreach quota (CRM weekly target spread over the weekdays left${quota.capped ? ', capped at twice a normal day' : ''}): ${quota.done}/${quota.target} touches logged today; ${quota.weekDone}/${quota.weekTarget} this week.`);
+  const p = f.plan;
+  if (!p) {
+    lines.push('Today\'s call list: not sent by this CRM version.');
+    return lines;
+  }
+  if (cloud) {
+    lines.push(`Today's call list (CRM Today view): ${p.dueCount} follow-ups due (${p.due.filter((x) => x.overdue).length} overdue), ${p.outreach.length} new firms dealt (bands ${p.outreach.map((x) => x.band).join('') || 'none'}), ${p.drafts} touches started and never logged.`);
+  } else {
+    lines.push(`Today's call list (CRM Today view; contact details stay in the CRM, open the link):`);
+    if (p.due.length) lines.push(`  Follow-ups due (${p.dueCount}): ${p.due.map((x) => firmLine(x, true)).join('; ')}`);
+    if (p.outreach.length) lines.push(`  New firms dealt today: ${p.outreach.map((x) => firmLine(x, true)).join('; ')}`);
+    if (p.drafts) lines.push(`  ${p.drafts} touches started and never logged.`);
+  }
+  return lines;
 }
 
 function commitmentsText(items: Commitment[], today: string): string {
@@ -92,7 +115,7 @@ function memoryText(hits: MemoryHit[]): string {
 const TOOLS: ModelTool[] = [
   {
     name: 'get_sales',
-    description: 'Live CRM numbers for the kill criterion: conversations against target and pace, pilots, paying firms, pipeline by stage, outreach touches this week, new website leads and recent stage moves. Call this for any question about sales, pipeline, conversations, leads, pilots, revenue or the kill criterion.',
+    description: 'Live CRM numbers for the kill criterion: conversations against target and pace, pilots, paying firms, pipeline by stage, outreach touches this week and today against today\'s quota, today\'s call list (follow-ups due and new firms dealt by the CRM), new website leads and recent stage moves. Call this for any question about sales, pipeline, conversations, leads, pilots, revenue, the kill criterion, or who to call or email next.',
     schema: z.object({}).strict(),
     parameters: { type: 'object', properties: {}, additionalProperties: false },
     run: async (env, _input, cloud) => salesText(await gateway<SalesSnapshot | null>(env, 'CRM numbers', 'sales.snapshot', { force: false }), cloud),
@@ -105,6 +128,17 @@ const TOOLS: ModelTool[] = [
     run: async (env, input: { days?: number }) => {
       const r = await gateway<{ text: string; table: string }>(env, 'ledger & trends', 'insight.trends', { owner: owner(env), days: input.days ?? 14 });
       return `${r.text}${r.table ? `\n\nDaily ledger (tab-separated, newest first):\n${r.table}` : ''}`;
+    },
+  },
+  {
+    name: 'get_kill_review',
+    description: 'The kill-criterion review as it would read today: the founders\' own rule applied to the live CRM numbers and the ledger (quota days kept, Claude sessions), with the verdict (met, paying, revisit, or untested) and the decision it calls for. Call this when asked about the kill criterion, the deadline, whether to continue, extend or stop, or how the venture is really doing.',
+    schema: z.object({}).strict(),
+    parameters: { type: 'object', properties: {}, additionalProperties: false },
+    run: async (env, _input, cloud) => {
+      const r = await gateway<{ report: string; reportPublic: string; verdict: string | null; daysLeft: number | null }>(env, 'kill-criterion review', 'sales.killReview', {});
+      if (!r.verdict) return 'No sales link is connected, so there are no numbers to review.';
+      return `${r.daysLeft !== null && r.daysLeft > 0 ? `DRAFT: the deadline is ${r.daysLeft} days away; this is how the review reads if nothing changes.\n\n` : ''}${cloud ? r.reportPublic : r.report}`;
     },
   },
   {

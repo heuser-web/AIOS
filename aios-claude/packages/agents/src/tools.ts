@@ -29,7 +29,8 @@ import { type Commitment, type CommitmentStore } from './commitments';
 import type { DossierStore } from './dossier-store';
 import { DOSSIERS, dossierContext } from './dossiers';
 import { gatherInsight, liveVentureState, ventureIds } from './insight';
-import { ledgerTable, trendsText, type LedgerStore } from './ledger';
+import { feedOwner, ledgerTable, trendsText, type LedgerStore } from './ledger';
+import { killReview } from './selling';
 import type { Outbox, OutboxItem } from './outbox';
 import { TEAM_KINDS, type TeamMessage } from './team';
 import type { TeamOps } from './team-link';
@@ -314,6 +315,28 @@ export function registerTools(gateway: PolicyGateway, deps: ToolDeps): void {
         table: venture && deps.ledger ? ledgerTable(deps.ledger.list(), venture, days) : '',
         days: insight.trends.days,
       };
+    },
+  });
+
+  gateway.register({
+    name: 'sales.killReview', title: 'Draft the kill-criterion review', tier: 'AUTO', risk: 'low',
+    description: 'The kill-criterion review as it would read today: the founders\' rule applied to the CRM numbers and the ledger.',
+    args: z.object({}),
+    effects: () => ['Reads the sales link and the AIOS ledger (read-only)'],
+    run: async () => {
+      const snapshot = await portfolio.snapshot();
+      const feed = snapshot.feeds.sales?.ok ? snapshot.feeds.sales.feed : null;
+      if (!feed) return { report: '', reportPublic: '', verdict: null, daysLeft: null };
+      const venture = ventureIds(portfolio.config, snapshot)[0] ?? null;
+      const members = portfolio.config.team?.members ?? [];
+      const own = feedOwner(feed, members);
+      const partner = members.find((m) => m.id !== own?.id)?.name ?? null;
+      const rows = deps.ledger?.list() ?? [];
+      const name = venture ? nameOf(venture) : 'The venture';
+      const review = killReview(feed, rows, name, venture, partner);
+      // The same review with pilot firms unnamed, for answers a cloud model writes.
+      const anonymous = { ...feed, killCriterion: { ...feed.killCriterion, pilot: { ...feed.killCriterion.pilot, firms: feed.killCriterion.pilot.firms.map((f) => ({ ...f, name: 'a pilot firm' })) } } };
+      return { report: review.report, reportPublic: killReview(anonymous, rows, name, venture, partner).report, verdict: review.verdict, daysLeft: feed.killCriterion.daysLeft };
     },
   });
 

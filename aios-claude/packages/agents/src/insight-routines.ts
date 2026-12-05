@@ -71,7 +71,8 @@ export function insightRoutines(deps: InsightRoutineDeps): RoutineDefinition[] {
         store.expire();
         const at = new Date(now());
         const today = localDate(at);
-        const overdue = store.overdue(deps.owner, today);
+        // Daily touch quotas settle themselves (sell-watch): missed ones are not "overdue promises".
+        const overdue = store.overdue(deps.owner, today).filter((c) => c.source !== 'quota');
         const dueToday = store.dueToday(deps.owner, today);
         const interrupts: RoutineInterrupt[] = overdue.slice(0, 3).map((c) => ({
           key: `overdue-${c.id}-${today}`,

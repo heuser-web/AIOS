@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readJsonFile, writeJsonFile } from './json-file';
 import type { EnvLike } from './router';
 
 /**
@@ -233,6 +234,83 @@ export function notifierFromEnv(options: ChannelOptions & { clock?: () => number
     level: level === 'digest' || level === 'info' ? level : 'warn',
     quiet: parseQuiet(options.env.AIOS_NOTIFY_QUIET),
     ...(options.clock ? { clock: options.clock } : {}),
+    log: (line) => console.warn(line),
+  });
+}
+
+/**
+ * Teammate pushes: the same private Mac channel (iMessage), addressed to another founder. Opt-in
+ * per person with AIOS_NOTIFY_TEAM_IMESSAGE="jansen=+15551234567,…" (team member id = number or
+ * Apple ID). What goes out is counts and a CRM link, never the owner's own firm list. Each message
+ * is sent once per key (kept on disk across restarts), only outside quiet hours.
+ */
+export function teamChannelsFromEnv(options: ChannelOptions & { members: readonly string[] }): Map<string, Channel> {
+  const exec = options.exec ?? defaultExec;
+  const mac = (options.platform ?? process.platform) === 'darwin' && !options.hosted;
+  const out = new Map<string, Channel>();
+  if (!mac) return out;
+  for (const pair of (options.env.AIOS_NOTIFY_TEAM_IMESSAGE ?? '').split(',')) {
+    const [rawId, ...rest] = pair.split('=');
+    const id = (rawId ?? '').trim().toLowerCase();
+    const handle = rest.join('=').trim();
+    if (!id || !handle || !options.members.includes(id) || !/^(?:\+?[\d\s().-]{7,20}|[^\s@]+@[^\s@]+\.[^\s@]+)$/.test(handle)) continue;
+    out.set(id, {
+      id: `imessage:${id}`, label: `iMessage to ${id} (${masked(handle)})`, trust: 'private',
+      send: (title, text) => exec('/usr/bin/osascript', osascriptArgs(IMESSAGE_SCRIPT, [`${title}\n${text}`.slice(0, 1_800), handle])),
+    });
+  }
+  return out;
+}
+
+export type TeamSendResult = 'sent' | 'failed' | 'duplicate' | 'quiet-hours' | 'no-channel';
+
+export class TeamNotifier {
+  private sent: string[];
+
+  constructor(
+    private readonly channels: ReadonlyMap<string, Channel>,
+    private readonly options: { quiet?: [number, number] | null; clock?: () => number; log?: (line: string) => void; file?: string | null } = {},
+  ) {
+    const data = readJsonFile<unknown>(options.file ?? null, []);
+    this.sent = Array.isArray(data) ? data.filter((k): k is string => typeof k === 'string') : [];
+  }
+
+  has(member: string): boolean {
+    return this.channels.has(member);
+  }
+
+  members(): string[] {
+    return [...this.channels.keys()];
+  }
+
+  describe(): Array<{ member: string; label: string }> {
+    return [...this.channels.entries()].map(([member, c]) => ({ member, label: c.label }));
+  }
+
+  async send(member: string, key: string, title: string, text: string): Promise<TeamSendResult> {
+    const channel = this.channels.get(member);
+    if (!channel) return 'no-channel';
+    if (this.sent.includes(key)) return 'duplicate';
+    const hour = new Date(this.options.clock?.() ?? Date.now()).getHours();
+    if (inQuiet(hour, this.options.quiet === undefined ? [22, 7] : this.options.quiet)) return 'quiet-hours';
+    try {
+      await channel.send(title, text, 'info');
+    } catch (error) {
+      this.options.log?.(`[aios] teammate push via ${channel.label} failed: ${error instanceof Error ? error.message.slice(0, 120) : 'error'}`);
+      return 'failed';
+    }
+    this.sent.push(key);
+    if (this.sent.length > 300) this.sent.splice(0, this.sent.length - 300);
+    writeJsonFile(this.options.file ?? null, this.sent);
+    return 'sent';
+  }
+}
+
+export function teamNotifierFromEnv(options: ChannelOptions & { members: readonly string[]; file?: string | null; clock?: () => number }): TeamNotifier {
+  return new TeamNotifier(teamChannelsFromEnv(options), {
+    quiet: parseQuiet(options.env.AIOS_NOTIFY_QUIET),
+    ...(options.clock ? { clock: options.clock } : {}),
+    file: options.file ?? null,
     log: (line) => console.warn(line),
   });
 }

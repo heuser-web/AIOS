@@ -27,6 +27,12 @@ export interface LedgerSales {
   daysLeft: number;
   behindBy: number;
   pipeline: Record<string, number>;
+  /** The link owner's week (CRM quota): when it started, touches logged, the weekly target. */
+  mineWeekStart?: string;
+  mineTouchesWeek?: number;
+  mineTouchesTarget?: number;
+  /** The link owner's touches today, as the CRM counts them (absent from older CRMs). */
+  touchesToday?: number;
 }
 
 export interface LedgerCode {
@@ -49,6 +55,11 @@ export interface LedgerMember {
   commits7d: number;
   /** CRM stage moves logged by this member in the feed's recent window. */
   crmMoves: number;
+  /**
+   * Outreach touches this CRM week: the link owner's own count, and for a two-founder team the
+   * other founder's as the team total minus it. Absent when it can't be told apart.
+   */
+  touchesWeek?: number;
 }
 
 export interface LedgerCalendar {
@@ -68,6 +79,25 @@ export interface LedgerRow {
   code?: Record<string, LedgerCode>;
   team?: Record<string, LedgerMember>;
   calendar?: LedgerCalendar;
+  /** The first reading of the day, so "today" can be told from "this week". */
+  dayStart?: LedgerDayStart;
+  /** The link owner's outreach quota for the day and what was done (kept when done ≥ target). */
+  quota?: { target: number; done: number };
+}
+
+export interface LedgerDayStart {
+  mineWeekStart?: string;
+  mineTouchesWeek?: number;
+  /** Cumulative Claude session count per venture. */
+  claudeSessions?: Record<string, number>;
+}
+
+function dayStartOf(row: LedgerRow): LedgerDayStart {
+  const start: LedgerDayStart = {};
+  if (row.sales?.mineWeekStart !== undefined) start.mineWeekStart = row.sales.mineWeekStart;
+  if (row.sales?.mineTouchesWeek !== undefined) start.mineTouchesWeek = row.sales.mineTouchesWeek;
+  if (row.code) start.claudeSessions = Object.fromEntries(Object.entries(row.code).map(([id, c]) => [id, c.claudeSessions]));
+  return start;
 }
 
 const KEEP_ROWS = 400;
@@ -109,7 +139,14 @@ export class LedgerStore {
    */
   record(row: LedgerRow): LedgerRow {
     const index = this.rows.findIndex((r) => r.date === row.date);
-    const merged: LedgerRow = index >= 0 ? { ...this.rows[index], ...stripUndefined(row) } as LedgerRow : row;
+    const prior = index >= 0 ? this.rows[index] : undefined;
+    const merged: LedgerRow = prior ? { ...prior, ...stripUndefined(row) } as LedgerRow : { ...row };
+    // The day's baseline is set by the first reading that has each part, and never moved after.
+    const fresh = dayStartOf(merged);
+    const kept = prior?.dayStart ?? {};
+    const start: LedgerDayStart = { ...fresh, ...stripUndefined(kept) };
+    if (fresh.claudeSessions || kept.claudeSessions) start.claudeSessions = { ...fresh.claudeSessions, ...kept.claudeSessions };
+    if (Object.keys(start).length) merged.dayStart = start;
     if (index >= 0) this.rows[index] = merged;
     else {
       this.rows.push(merged);
@@ -144,6 +181,11 @@ export interface LedgerInput {
   calendar?: CalendarSnapshot | null;
 }
 
+/** The team member whose sales link this is ("mine" in the feed), matched by name. */
+export function feedOwner(feed: SalesFeed, members: readonly TeamMember[]): TeamMember | undefined {
+  return members.find((m) => namesMember(feed.member, m));
+}
+
 /** Today's reading from a portfolio snapshot, the board and the calendar. */
 export function ledgerRow(input: LedgerInput): LedgerRow {
   const { now, snapshot } = input;
@@ -170,6 +212,7 @@ export function ledgerRow(input: LedgerInput): LedgerRow {
     const weekAgo = now - 7 * 86_400_000;
     const authors = snapshot?.projects.filter((p) => input.ventures.includes(p.id)).flatMap((p) => p.git?.authors7d ?? []) ?? [];
     const team: Record<string, LedgerMember> = {};
+    const owner = feed ? feedOwner(feed, input.members) : undefined;
     for (const member of input.members) {
       const posts = (input.messages ?? []).filter((m) => m.from === member.id);
       team[member.id] = {
@@ -178,6 +221,10 @@ export function ledgerRow(input: LedgerInput): LedgerRow {
         commits7d: authors.filter((a) => namesMember(a.name, member)).reduce((sum, a) => sum + a.commits, 0),
         crmMoves: feed ? feed.recentMoves.filter((m) => m.by && namesMember(m.by, member)).length : 0,
       };
+      if (feed && owner) {
+        if (member.id === owner.id) team[member.id]!.touchesWeek = feed.mine.touches.done;
+        else if (input.members.length === 2) team[member.id]!.touchesWeek = Math.max(0, feed.touches.thisWeek - feed.mine.touches.done);
+      }
     }
     row.team = team;
   }
@@ -203,7 +250,32 @@ function salesSection(feed: SalesFeed): LedgerSales {
     daysLeft: k.daysLeft,
     behindBy: k.conversations.behindBy,
     pipeline: { ...feed.pipeline },
+    mineWeekStart: feed.mine.weekStart,
+    mineTouchesWeek: feed.mine.touches.done,
+    mineTouchesTarget: feed.mine.touches.target,
+    ...(feed.plan ? { touchesToday: feed.plan.touchesToday } : {}),
   };
+}
+
+/**
+ * The link owner's touches today: the CRM's own count when it sends one, else this week's count
+ * minus the day's first reading (same CRM week), else this week's count on the week's first day.
+ */
+export function touchesTodayOf(row: LedgerRow | undefined): number | null {
+  const s = row?.sales;
+  if (!s) return null;
+  if (s.touchesToday !== undefined) return s.touchesToday;
+  if (s.mineTouchesWeek === undefined) return null;
+  const start = row?.dayStart;
+  if (start?.mineTouchesWeek !== undefined && start.mineWeekStart === s.mineWeekStart) return Math.max(0, s.mineTouchesWeek - start.mineTouchesWeek);
+  return s.mineWeekStart === row?.date ? s.mineTouchesWeek : null;
+}
+
+/** Claude sessions on a venture since the day's first reading. */
+export function sessionsTodayOf(row: LedgerRow | undefined, venture: string): number | null {
+  const now = row?.code?.[venture]?.claudeSessions;
+  const start = row?.dayStart?.claudeSessions?.[venture];
+  return now === undefined || start === undefined ? null : Math.max(0, now - start);
 }
 
 function calendarSection(calendar: CalendarSnapshot, now: number): LedgerCalendar {

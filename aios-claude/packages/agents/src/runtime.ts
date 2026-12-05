@@ -8,7 +8,8 @@ import { CommitmentStore } from './commitments';
 import { DossierStore } from './dossier-store';
 import { insightRoutines, parseDigestHour } from './insight-routines';
 import { LedgerStore } from './ledger';
-import { notifierFromEnv, type Notifier } from './notify';
+import { notifierFromEnv, teamNotifierFromEnv, type Notifier } from './notify';
+import { parseCheckHour, sellingRoutines } from './selling-routines';
 import { spokenLabel } from './context';
 import { feedRoutines } from './feed-routines';
 import { OllamaEmbedder } from './llm/ollama';
@@ -257,6 +258,8 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
       : {}),
   });
   const notifier = notifierFromEnv({ env, hosted, ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}) });
+  // The other founder, by iMessage, when AIOS_NOTIFY_TEAM_IMESSAGE names them (counts and a CRM link only).
+  const teamNotifier = teamNotifierFromEnv({ env, hosted, members: (config.team?.members ?? []).map((m) => m.id).filter((id) => id !== config.team?.local), file: join(dataDir, 'team-pushes.json') });
   registerTools(gateway, {
     portfolio, memory, outbox, persistMemory, today: () => localDate(), ...(team ? { team } : {}), ...(teamOps ? { teamOps } : {}), hosted,
     ledger, commitments, dossiers, ...(calendar.configured ? { calendar } : {}),
@@ -403,6 +406,15 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
         return hour === null ? {} : { digestHour: hour };
       })(),
     }),
+    // The daily selling loop: quota, the building-instead-of-selling alarm, the 5pm check, the other founder's texts, the kill review.
+    ...sellingRoutines({
+      config, portfolio, ledger, commitments, callsign,
+      owner: hosted ? null : config.team?.local ?? null,
+      ...(teamNotifier.members().length ? { team: teamNotifier } : {}),
+      morningHour: parseDigestHour(env.AIOS_DIGEST_AT) ?? 8,
+      checkHour: parseCheckHour(env.AIOS_SELL_CHECK_AT) ?? 25,
+      reviewsDir: join(dataDir, 'reviews'),
+    }),
   ];
   const scheduler = new RoutineScheduler(routines, killSwitch, join(dataDir, 'announced.json'), {
     // New interrupts reach the phone when nobody has a HUD open (digests always).
@@ -488,7 +500,7 @@ export function createRuntime(options: RuntimeOptions): AiosRuntime {
             ...(calendar.google?.calendars.map((c) => (c.label === 'shared' ? `Google · shared “${googleConfig?.shared?.name ?? 'shared'}”` : `Google · personal${googleConfig?.account ? ` (${googleConfig.account})` : ''}`)) ?? []),
             ...calendarSources(env.AIOS_CALENDAR_ICS).map((_, i) => `iCal link ${i + 1}`),
           ],
-          push: notifier.describe(),
+          push: [...notifier.describe(), ...teamNotifier.describe().map(({ member, label }) => ({ id: `team:${member}`, label, trust: 'private' as const }))],
         };
       })(),
     }),
