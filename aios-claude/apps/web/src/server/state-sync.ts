@@ -42,11 +42,23 @@ export function tailLines(text: string, max: number): string {
   return newline >= 0 ? cut.subarray(newline + 1).toString('utf8') : '';
 }
 
+/** Names the likely cause from the error's class and code only: driver messages can echo the URI. */
+export function storageFailureHint(error: unknown): string {
+  const e = (error ?? {}) as { name?: string; code?: unknown; codeName?: string };
+  const name = typeof e.name === 'string' ? e.name : 'Error';
+  const tag = `${name}${e.code !== undefined ? ` code ${String(e.code)}` : ''}`;
+  if (name === 'MongoParseError' || name === 'MongoAPIError') return `${tag}. AIOS_MONGODB_URI is malformed: remove < >, URL-encode @ / : # in the password, and check the mongodb:// or mongodb+srv:// prefix.`;
+  if (e.code === 18 || e.code === 8000 || e.codeName === 'AuthenticationFailed' || e.codeName === 'AtlasError' || /Auth/i.test(name)) return `${tag}. Wrong database username or password in AIOS_MONGODB_URI (Atlas ▸ Database Access).`;
+  if (e.code === 13 || e.codeName === 'Unauthorized') return `${tag}. The database user lacks readWrite on AIOS_MONGODB_DB (Atlas ▸ Database Access ▸ privileges).`;
+  if (name === 'MongoServerSelectionError' || /Network|Timeout|DNS|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/i.test(`${name} ${String(e.code ?? '')}`)) return `${tag}. Cannot reach the cluster: allow 0.0.0.0/0 in Atlas ▸ Network Access, and check the hostnames in AIOS_MONGODB_URI.`;
+  return `${tag}. Check AIOS_MONGODB_URI, AIOS_MONGODB_DB, and Atlas Network Access.`;
+}
+
 /** Errors leave readiness false. Hosted routes refuse an empty replacement database. */
 export function startStateSync(options: StateSyncOptions = {}): Promise<void> {
-  holder.__aiosStateSync ??= run(options).catch(() => {
+  holder.__aiosStateSync ??= run(options).catch((error: unknown) => {
     if (holder.__aiosStorage) holder.__aiosStorage.ready = false;
-    console.error('[aios] Durable storage unavailable. Check the database connection and network access.');
+    console.error(`[aios] Durable storage unavailable: ${storageFailureHint(error)}`);
   });
   return holder.__aiosStateSync;
 }
