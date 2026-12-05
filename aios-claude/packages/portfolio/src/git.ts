@@ -80,12 +80,15 @@ export async function gitSnapshot(root: string, allowedRoots: readonly string[],
       files: [], lastCommit: null, commits30d: 0, remote: null,
     };
   }
-  const [log, count, remotes] = await Promise.all([
+  const parsed = parsePorcelainZ(status.stdout);
+  const [log, count, remotes, week, authors, gap] = await Promise.all([
     runCommand('git', ['--no-optional-locks', 'log', '-1', `--format=${LOG_FORMAT}`], opts).catch(() => null),
     runCommand('git', ['--no-optional-locks', 'rev-list', '--count', '--since=30.days', 'HEAD'], opts).catch(() => null),
     runCommand('git', ['remote', '-v'], opts).catch(() => null),
+    runCommand('git', ['--no-optional-locks', 'rev-list', '--count', '--since=7.days', 'HEAD'], opts).catch(() => null),
+    runCommand('git', ['--no-optional-locks', 'log', '--since=7.days', '--format=%an', 'HEAD'], opts).catch(() => null),
+    defaultBranchGap(parsed.detached ? null : parsed.branch, opts),
   ]);
-  const parsed = parsePorcelainZ(status.stdout);
   const counts = emptyCounts();
   for (const file of parsed.files) counts[file.kind] += 1;
   const [hash, short, author, date, subject] = (log?.code === 0 ? log.stdout.trim() : '').split('\x1f');
@@ -103,7 +106,42 @@ export async function gitSnapshot(root: string, allowedRoots: readonly string[],
     lastCommit: hash && short && date ? { hash, short, author: author ?? '', date, subject: subject ?? '' } : null,
     commits30d: count?.code === 0 ? Number(count.stdout.trim()) || 0 : 0,
     remote: remoteUrl ? sanitizeRemote(remoteUrl) : null,
+    commits7d: week?.code === 0 ? Number(week.stdout.trim()) || 0 : 0,
+    mainGap: gap,
+    authors7d: authors?.code === 0 ? countAuthors(authors.stdout) : [],
   };
+}
+
+/** `git log --format=%an` output → authors by commit count, most first. */
+export function countAuthors(output: string): Array<{ name: string; commits: number }> {
+  const counts = new Map<string, number>();
+  for (const line of output.split('\n')) {
+    const name = line.trim();
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts.entries()].map(([name, commits]) => ({ name, commits })).sort((a, b) => b.commits - a.commits || a.name.localeCompare(b.name));
+}
+
+/**
+ * Commits on the checked-out branch that the default branch lacks, and the reverse. The
+ * default branch is the first of main / master that exists locally. "CRM is 40 commits
+ * ahead of main" is the number that says production is running old code.
+ */
+async function defaultBranchGap(
+  branch: string | null,
+  opts: { cwd: string; allowedRoots: readonly string[]; timeoutMs: number; signal?: AbortSignal },
+): Promise<{ base: string; ahead: number; behind: number } | null> {
+  if (!branch) return null;
+  for (const base of ['main', 'master']) {
+    if (branch === base) return null;
+    const exists = await runCommand('git', ['--no-optional-locks', 'rev-parse', '--verify', '--quiet', `refs/heads/${base}`], opts).catch(() => null);
+    if (exists?.code !== 0) continue;
+    const counts = await runCommand('git', ['--no-optional-locks', 'rev-list', '--left-right', '--count', `${base}...HEAD`], opts).catch(() => null);
+    if (counts?.code !== 0) return null;
+    const [behind, ahead] = counts.stdout.trim().split(/\s+/).map(Number);
+    return { base, ahead: ahead ?? 0, behind: behind ?? 0 };
+  }
+  return null;
 }
 
 export interface NumstatEntry {

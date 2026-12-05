@@ -16,6 +16,7 @@ import {
   type SemanticEmbedder,
 } from './types';
 import { HashedNgramEmbedder, VectorIndex } from './vector';
+import { memoryVisibleTo } from './visibility';
 
 export interface MemoryStoreOptions {
   /** JSON file for persisted records; null keeps everything in memory. */
@@ -110,17 +111,17 @@ export class MemoryStore {
     return this.records.get(id);
   }
 
-  list(filter: { tier?: MemoryTier; project?: string; limit?: number } = {}): MemoryRecord[] {
+  list(filter: { tier?: MemoryTier; project?: string; limit?: number; actor?: string | null } = {}): MemoryRecord[] {
     const rows = [...this.records.values()].filter(
-      (r) => (!filter.tier || r.tier === filter.tier) && (!filter.project || r.project === filter.project),
+      (r) => (!filter.tier || r.tier === filter.tier) && (!filter.project || r.project === filter.project) && (!('actor' in filter) || memoryVisibleTo(r, filter.actor)),
     );
     rows.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
     return filter.limit ? rows.slice(0, filter.limit) : rows;
   }
 
-  counts(): Record<MemoryTier, number> {
+  counts(filter: { actor?: string | null } = {}): Record<MemoryTier, number> {
     const counts = Object.fromEntries(MEMORY_TIERS.map((tier) => [tier, 0])) as Record<MemoryTier, number>;
-    for (const record of this.records.values()) counts[record.tier] += 1;
+    for (const record of this.records.values()) if (!('actor' in filter) || memoryVisibleTo(record, filter.actor)) counts[record.tier] += 1;
     return counts;
   }
 
@@ -162,6 +163,7 @@ export class MemoryStore {
       if (!record) return false;
       if (tiers && !tiers.has(record.tier)) return false;
       if (options.project && record.project !== options.project) return false;
+      if ('actor' in options && !memoryVisibleTo(record, options.actor)) return false;
       return true;
     };
     return { limit, depth, accept };

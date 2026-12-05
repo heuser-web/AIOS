@@ -1,109 +1,187 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { findRepoRoot } from '@aios/portfolio';
-import type { Collection, MongoClient } from 'mongodb';
+import type { Collection, Db, MongoClient } from 'mongodb';
 
-/**
- * Durable state for a hosted HQ on a server without a disk (Render's free tier): AIOS keeps
- * writing its plain files (memory, the founders' channel, announced interrupts, the GitHub
- * cache, the audit log), and this copies each changed file into one MongoDB collection every
- * few seconds, and back onto the empty disk at boot, before the runtime reads them.
- *
- * Enabled by AIOS_MONGODB_URI. Use a database user that can reach only this database
- * (AIOS_MONGODB_DB, default "lifeswitch_hq"), never the production LifeSwitch data.
- */
-
-const FILES = ['memory.json', 'team.json', 'announced.json', 'github-cache.json', 'audit.jsonl'] as const;
+/** Personal memory/profile snapshots. The shared board has authoritative collections. */
+const FILES = ['memory.json', 'profiles.json', 'announced.json', 'github-cache.json', 'audit.jsonl', 'ledger.json', 'commitments.json', 'dossier-overrides.json'] as const;
 const AUDIT_KEEP_BYTES = 512 * 1024;
-const EVERY_MS = 5_000;
-
-interface StateDoc {
-  _id: string;
-  body: string;
-  updatedAt: Date;
-  bytes: number;
+interface StateDoc { _id: string; body: string; updatedAt: Date; bytes: number; revision?: string }
+interface SyncState {
+  ready: boolean;
+  db?: Db;
+  flush?: () => Promise<void>;
+  stop?: () => Promise<void>;
 }
-
-const holder = globalThis as typeof globalThis & { __aiosStateSync?: Promise<void> };
+interface StateSyncOptions {
+  /** Server-internal injection for lifecycle tests; never supplied from a request. */
+  requestRestart?: () => void;
+  restartDelayMs?: number;
+}
+class SnapshotConflict extends Error {
+  constructor() { super('Storage changed on another server. Reload after the deploy completes.'); }
+}
+const holder = globalThis as typeof globalThis & { __aiosStateSync?: Promise<void>; __aiosStorage?: SyncState };
 
 export function dataDir(): string {
   return process.env.AIOS_DATA_DIR ?? join(findRepoRoot(process.cwd()), '.aios');
 }
+export function storageReady(): boolean {
+  if (process.env.AIOS_HOSTED !== '1') return true;
+  return process.env.AIOS_MONGODB_URI ? holder.__aiosStorage?.ready === true : process.env.AIOS_PERSISTENT_DISK === '1';
+}
+export function stateDatabase(): Db | undefined { return holder.__aiosStorage?.db; }
 
-/** Keeps the newest whole lines of a JSONL file within `max` bytes. */
+/** Bound bytes, not UTF-16 code units; preserve whole JSONL records. */
 export function tailLines(text: string, max: number): string {
-  if (Buffer.byteLength(text) <= max) return text;
-  const cut = text.slice(text.length - max);
-  const newline = cut.indexOf('\n');
-  return newline >= 0 ? cut.slice(newline + 1) : '';
+  const bytes = Buffer.from(text);
+  if (bytes.length <= max) return text;
+  const cut = bytes.subarray(bytes.length - max);
+  const newline = cut.indexOf(10);
+  return newline >= 0 ? cut.subarray(newline + 1).toString('utf8') : '';
 }
 
-/** Restores, then backs up on a timer. Idempotent across Next's module re-evaluation. */
-export function startStateSync(): Promise<void> {
-  holder.__aiosStateSync ??= run().catch((error: unknown) => {
-    // The HQ still serves from its disk; only durability is lost, and the log says so.
-    console.error('[aios] state sync disabled:', error instanceof Error ? error.message : error);
+/** Errors leave readiness false. Hosted routes refuse an empty replacement database. */
+export function startStateSync(options: StateSyncOptions = {}): Promise<void> {
+  holder.__aiosStateSync ??= run(options).catch(() => {
+    if (holder.__aiosStorage) holder.__aiosStorage.ready = false;
+    console.error('[aios] Durable storage unavailable. Check the database connection and network access.');
   });
   return holder.__aiosStateSync;
 }
+export async function flushStateSync(): Promise<void> {
+  if (process.env.AIOS_MONGODB_URI) {
+    if (!holder.__aiosStorage?.ready || !holder.__aiosStorage.flush) throw new Error('Storage is unavailable. Your changes could not be saved.');
+    await holder.__aiosStorage.flush();
+  } else if (!storageReady()) throw new Error('Durable storage must be connected before using the hosted workspace.');
+}
+export async function stopStateSync(): Promise<void> {
+  await holder.__aiosStorage?.stop?.();
+  delete holder.__aiosStateSync;
+  delete holder.__aiosStorage;
+}
 
-async function run(): Promise<void> {
+async function run(options: StateSyncOptions): Promise<void> {
   const uri = process.env.AIOS_MONGODB_URI;
   if (!uri) return;
+  await holder.__aiosStorage?.stop?.();
+  const state: SyncState = { ready: false };
+  holder.__aiosStorage = state;
   const { MongoClient } = await import('mongodb');
-  const client: MongoClient = new MongoClient(uri, { appName: 'lifeswitch-hq', serverSelectionTimeoutMS: 10_000 });
-  await client.connect();
-  const collection: Collection<StateDoc> = client.db(process.env.AIOS_MONGODB_DB ?? 'lifeswitch_hq').collection<StateDoc>('aios_state');
-  const dir = dataDir();
-  mkdirSync(dir, { recursive: true });
-
-  const pushed = new Map<string, string>();
-  const signature = (file: string) => {
-    try {
-      const s = statSync(file);
-      return `${s.size}:${s.mtimeMs}`;
-    } catch {
-      return null;
+  const client: MongoClient = new MongoClient(uri, { appName: 'lifeswitch-hq', serverSelectionTimeoutMS: 8_000 });
+  try {
+    await client.connect();
+    const db = client.db(process.env.AIOS_MONGODB_DB ?? 'lifeswitch_hq');
+    const collection: Collection<StateDoc> = db.collection<StateDoc>('aios_state');
+    const dir = dataDir();
+    mkdirSync(dir, { recursive: true });
+    const pushed = new Map<string, string>();
+    const revisions = new Map<string, string | undefined>();
+    const hash = (body: string) => createHash('sha256').update(body).digest('hex');
+    // Mongo is authoritative; a leftover temporary disk cannot replace newer server data.
+    for (const doc of await collection.find({ _id: { $in: [...FILES] } }).toArray()) {
+      const file = join(dir, doc._id);
+      writeFileSync(`${file}.restore`, doc.body, 'utf8');
+      renameSync(`${file}.restore`, file);
+      pushed.set(doc._id, hash(doc.body));
+      revisions.set(doc._id, doc.revision);
     }
-  };
-
-  // Restore: a file on disk newer than its copy wins (a warm restart on the same disk).
-  let restored = 0;
-  for (const doc of await collection.find({ _id: { $in: [...FILES] } }).toArray()) {
-    const file = join(dir, doc._id);
-    const local = existsSync(file) ? statSync(file).mtimeMs : 0;
-    if (local >= doc.updatedAt.getTime()) continue;
-    writeFileSync(file, doc.body, 'utf8');
-    restored += 1;
-  }
-  for (const name of FILES) {
-    const sig = signature(join(dir, name));
-    if (sig) pushed.set(name, sig);
-  }
-  console.log(`[aios] state sync: ${restored} file${restored === 1 ? '' : 's'} restored from MongoDB into ${dir}`);
-
-  let busy = false;
-  const flush = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      for (const name of FILES) {
-        const file = join(dir, name);
-        const sig = signature(file);
-        if (!sig || pushed.get(name) === sig) continue;
-        let body = readFileSync(file, 'utf8');
-        if (name === 'audit.jsonl') body = tailLines(body, AUDIT_KEEP_BYTES);
-        await collection.updateOne({ _id: name }, { $set: { body, updatedAt: new Date(), bytes: Buffer.byteLength(body) } }, { upsert: true });
-        pushed.set(name, sig);
+    const { restoreTeam } = await import('./team-database');
+    await restoreTeam(db, dir);
+    state.db = db;
+    let queue: Promise<void> = Promise.resolve();
+    let conflict: SnapshotConflict | null = null;
+    let timer: NodeJS.Timeout | null = null;
+    let restartTimer: NodeJS.Timeout | null = null;
+    let shuttingDown = false;
+    let stopping: Promise<void> | null = null;
+    const retire = (error: SnapshotConflict) => {
+      if (conflict) return;
+      conflict = error;
+      state.ready = false;
+      if (timer) clearInterval(timer);
+      if (shuttingDown) return;
+      if (process.env.AIOS_HOSTED === '1' && process.env.NODE_ENV === 'production') {
+        console.error('[aios] A newer server changed durable state. Writes are paused; restarting this instance to restore the latest snapshot.');
+        // Give in-flight responses time to report failure, then let Render supervise the restart.
+        // Do not flush during retirement: this process owns an obsolete snapshot.
+        restartTimer = setTimeout(options.requestRestart ?? (() => process.exit(1)), options.restartDelayMs ?? 3_000);
+        restartTimer.unref?.();
+      } else {
+        console.error('[aios] A newer server changed durable state. Writes are paused; restart this process to restore the latest snapshot.');
       }
-    } catch (error) {
-      console.error('[aios] state sync push failed:', error instanceof Error ? error.message : error);
-    } finally {
-      busy = false;
-    }
-  };
-  const timer = setInterval(() => void flush(), EVERY_MS);
-  timer.unref?.();
-  // Render sends SIGTERM before a deploy or a spin-down: one last push.
-  process.once('SIGTERM', () => void flush());
+    };
+    const flush = () => {
+      const next = queue.then(async () => {
+        // Flushes already queued before the conflict must not write any more stale files.
+        if (conflict) throw conflict;
+        for (const name of FILES) {
+          const file = join(dir, name);
+          if (!existsSync(file)) continue;
+          let body = readFileSync(file, 'utf8');
+          if (name === 'audit.jsonl') body = tailLines(body, AUDIT_KEEP_BYTES);
+          const revision = hash(body);
+          if (pushed.get(name) === revision) continue;
+          const previousRevision = revisions.get(name);
+          // Compare-and-swap refuses to overwrite a snapshot changed by an overlapping deploy.
+          const result = await collection.updateOne(
+            { _id: name, revision: previousRevision ?? { $exists: false } },
+            { $set: { body, updatedAt: new Date(), bytes: Buffer.byteLength(body), revision } },
+            { upsert: !revisions.has(name) },
+          ).catch((error: unknown) => {
+            // Another instance may create the initial snapshot after our restore read.
+            if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) throw new SnapshotConflict();
+            throw error;
+          });
+          if (result.matchedCount === 0 && result.upsertedCount === 0) throw new SnapshotConflict();
+          pushed.set(name, revision);
+          revisions.set(name, revision);
+        }
+      });
+      queue = next.catch((error: unknown) => {
+        state.ready = false;
+        if (error instanceof SnapshotConflict) retire(error);
+      });
+      return next;
+    };
+    state.flush = flush;
+    state.ready = true;
+    timer = setInterval(() => {
+      void flush().then(() => { if (!conflict && !shuttingDown) state.ready = true; }).catch(() => {
+        if (!conflict) console.error('[aios] State backup failed; hosted writes paused.');
+      });
+    }, 5_000);
+    timer.unref?.();
+    const shutdown = () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      state.ready = false;
+      if (timer) clearInterval(timer);
+      if (restartTimer) clearTimeout(restartTimer);
+      void flush()
+        .catch(() => console.error('[aios] Final state backup failed; closing storage.'))
+        .finally(() => state.stop?.())
+        .catch(() => console.error('[aios] Storage cleanup failed during shutdown.'));
+    };
+    state.stop = () => {
+      if (stopping) return stopping;
+      shuttingDown = true;
+      state.ready = false;
+      if (timer) clearInterval(timer);
+      if (restartTimer) clearTimeout(restartTimer);
+      process.removeListener('SIGTERM', shutdown);
+      process.removeListener('SIGINT', shutdown);
+      stopping = (async () => {
+        await queue;
+        await client.close();
+      })();
+      return stopping;
+    };
+    process.once('SIGTERM', shutdown);
+    process.once('SIGINT', shutdown);
+  } catch (error) {
+    await client.close();
+    throw error;
+  }
 }

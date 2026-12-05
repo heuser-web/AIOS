@@ -20,7 +20,9 @@ export class OpenAiProvider implements LlmProvider {
       messages: request.messages.map((m) => ({ role: reasoning && m.role === 'system' ? 'developer' : m.role, content: m.content })),
       stream: true,
       stream_options: { include_usage: true },
-      max_completion_tokens: request.maxTokens,
+      // Reasoning models spend hidden reasoning from the same allowance: a 300-token cap can return
+      // an empty answer, so give them room (billing is for tokens used, not the cap).
+      max_completion_tokens: reasoning ? Math.max(request.maxTokens, 4_000) : request.maxTokens,
       ...(reasoning ? { reasoning_effort: 'low' } : { temperature: request.temperature ?? 0.4 }),
     };
     let response: Response;

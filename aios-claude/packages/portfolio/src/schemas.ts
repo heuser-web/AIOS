@@ -147,6 +147,15 @@ export const GitSnapshotSchema = z.object({
   lastCommit: z.object({ hash: z.string(), short: z.string(), author: z.string(), date: z.string(), subject: z.string() }).nullable(),
   commits30d: z.number(),
   remote: z.string().nullable(),
+  /** Commits on HEAD in the last 7 days (absent from older servers and GitHub-mirrored projects). */
+  commits7d: z.number().optional(),
+  /**
+   * How far the checked-out branch has drifted from the default branch: commits on HEAD that the
+   * default branch lacks (`ahead`) and the reverse. Null when HEAD is the default branch or none exists.
+   */
+  mainGap: z.object({ base: z.string(), ahead: z.number(), behind: z.number() }).nullable().optional(),
+  /** Who committed on HEAD in the last 7 days, most commits first. */
+  authors7d: z.array(z.object({ name: z.string(), commits: z.number() })).optional(),
 });
 export type GitSnapshot = z.infer<typeof GitSnapshotSchema>;
 
@@ -199,6 +208,8 @@ export type GithubSnapshot = z.infer<typeof GithubSnapshotSchema>;
 export const ActivitySchema = z.object({
   claudeSessions: z.number(),
   lastSessionAt: z.number().nullable(),
+  /** Claude Code sessions touched in the last 7 days (file times only). */
+  claudeSessions7d: z.number().optional(),
   /** Cursor agent chats kept for this folder, and when Cursor last had it open. */
   // Defaults keep a HUD talking to a server from before Cursor discovery.
   cursorSessions: z.number().default(0),

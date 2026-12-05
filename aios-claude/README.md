@@ -1,5 +1,7 @@
 # AIOS · J.A.R.V.I.S. — LifeSwitch HQ
 
+**LifeSwitch HQ now opens directly into a shared founder workspace when hosted.** Roman and Jansen have independent profiles, personal Jarvis history, shared ideas, threaded replies, decisions, and assigned asks. Messages are stored in MongoDB before delivery is confirmed. See [the current deployment guide](docs/HQ-DEPLOY.md) for the two-service CRM + HQ release.
+
 **As of 2026-10-19 this AIOS runs one company: LifeSwitch.** Every other venture is archived in
 [`aios.config.json`](aios.config.json) (kept for history, off every surface: no dossier, memory,
 rule or prompt about them reaches J.A.R.V.I.S. or the shared HQ; set `"archived": false` to bring
@@ -186,6 +188,71 @@ flatter, and end with one action for today.
   the real command grammar in a test, so a prompt listed there is a prompt that works. *“What can
   I ask about GoMojo?”* opens the GoMojo slice on the panel.
 
+## What it keeps over time, and how it reaches you
+
+AIOS used to see only *now*. It now keeps a record, holds you to what you say, looks things up
+before it answers, and speaks up when no HUD is open.
+
+- **The ledger** (`.aios/ledger.json`, `packages/agents/src/ledger.ts`): one row per day of the
+  numbers that decide the company — conversations, outreach touches, pilots, paying firms, commits
+  and Claude sessions in the last 7 days, how far the working branch is ahead of main, prospect
+  meetings, and each founder's board posts, commits and CRM moves. Counts only. From it AIOS says
+  *“No new conversations in twelve days, while nine commits and fourteen Claude sessions went into
+  the code this week.”* Say *“how am I trending?”* for the table.
+- **Commitments** (`.aios/commitments.json`): *“I'll call the Reno firm by Friday”* is held; once
+  the date passes it opens your brief and reaches your phone until you say *“done with the Reno
+  call”* or *“drop the promise to …”*. The next action every answer ends with is tracked as
+  **advice**; the same advice given again (by meaning, once an hour at most) counts up, and the
+  model is told *“you already said this four times since October 26”*, so it escalates or changes
+  course instead of repeating itself. *“What did I commit to?”* lists both.
+- **A model that looks things up** (`agent-tools.ts`): open questions and counsel can call
+  read-only lookups — sales, trends, commitments, code (including the commit log), calendar,
+  memory and documents, the founders' board, the venture profile — through the same policy gateway
+  and audit log as everything else; each lookup lights up in the trace. Gemma 4 does this locally
+  (Ollama tool calling); with `AIOS_CLOUD_PROVIDER=anthropic` Claude does it, each round reserved
+  against the budget. Long questions and requests for judgement now reach the model instead of
+  whichever keyword command they mention (*“…is that the right split ten days from the kill
+  criterion?”* is counsel, not the deadlines list).
+- **Live state beats the dossier**: every answer carries the venture's state computed now (branch
+  and gap to main, planning position, dates passed and coming, the ledger, overdue promises,
+  repeated advice). The hand-written dossiers are labelled as such; *“refresh the LifeSwitch
+  profile”* drafts a new State paragraph from live data and applies it only after you authorize it
+  (`dossier.update` is approval-gated). The dossier watch reminds you weekly once a profile is two
+  weeks old.
+- **Google Calendar, personal and shared**: `npm run calendar:connect` signs in to Google once,
+  creates a shared calendar (your team's name) and shares it with your co-founder, who gets
+  Google's invitation and sees it on their phone. Then: *“add my date on Thursday at 7 to my
+  calendar”* (personal), *“put the Reno demo on the shared calendar Friday at 2”* (shared),
+  *“schedule a sync with Jansen Monday at 9”* (a co-founder in the event makes it shared). Every
+  event is shown on an approval card exactly as it will be written and lands only when you say
+  *“authorize”*; no invitations are e-mailed. *“What's on my calendar?”* reads both, plus any
+  iCal links in `AIOS_CALENDAR_ICS`. Meetings with outsiders (or sales-sounding titles) count as
+  prospect meetings; when you had some this week and the CRM's conversation count did not move,
+  the brief says to log them. Only the founder who connected may write to their personal calendar;
+  either founder may write to the shared one.
+  - One-time Google setup (about five minutes, the script prints it too): create a Cloud project,
+    enable the Google Calendar API, set the OAuth consent screen to **Internal** (Workspace; else
+    External and *Publish app*, because sign-ins of External apps left in Testing expire after
+    7 days), create an OAuth client of type **Desktop app**, download its JSON, then
+    `npm run calendar:connect -- --client ~/Downloads/client_secret_….json`.
+  - Scopes are the narrow ones: events on calendars you own, the calendar AIOS creates, and its
+    sharing — not "see and permanently delete all your calendars". The sign-in lives in
+    `.aios/google-calendar.json` (owner-only, git-ignored); `--status` checks it, `--print-env`
+    prints the `AIOS_GOOGLE_*` lines for the hosted HQ.
+- **Always on and on your phone**: `npm run service:install` runs AIOS as a launchd agent with
+  `AIOS_ALWAYS_ON=1`, so the routines run with no HUD open. Interrupts go to your push channels
+  when nobody is watching (warnings by default, quiet 22:00–07:00 except critical, at most six an
+  hour), and the **morning digest** goes out at 8 (`AIOS_DIGEST_AT`). Private channels (macOS
+  notification, iMessage to yourself) get the full text; third-party ones (ntfy, Telegram, a
+  webhook) get counts without firm names, people or meeting titles. *“Send me the digest”* sends it
+  now. `npm run service:status`, `service:restart` after code changes, `service:uninstall`.
+- **Memory hygiene**: answers draw on notes, curated facts and documents, not on old briefs (whose
+  numbers are stale by definition); a curated fact whose source line changed is marked unverified
+  instead of passed off as true; the conversation in context is the last six hours. *“Off the
+  record”* keeps nothing for two hours; *“clean up your memory”* removes conversation turns older
+  than a week and episode logs older than a month (decisions, notes, facts and documents stay).
+  Learning skips requests and small talk.
+
 ### Neural Core v2
 
 The brain is now a brain. Over the 5,730-point cloud sits a **holographic cortex skin** generated
@@ -243,6 +310,12 @@ every HUD reconnects, sees a new boot id and voids its approval cards, exactly a
   environment so no keys leak into your tests.
 - Never reads real `.env` files, keys or certificates. Audit log (`.aios/audit.jsonl`) is
   append-only and redacted.
+- Push notifications are opt-in. The Mac channels run `/usr/bin/osascript` with a fixed script and
+  the text passed as arguments after `--` (no shell, nothing spliced into the script, a minimal
+  environment). Third-party channels never receive firm names, people or meeting titles. Calendar
+  and push addresses are credentials: they live in the environment and are never logged or spoken.
+- Model lookups are read-only gateway tools; the one tool that changes what the model believes
+  (`dossier.update`) needs your authorization like a patch does.
 - Cloud models are **opt-in** (`AIOS_CLOUD_PROVIDER`) and capped per server session by a
   worst-case reservation (`AIOS_SESSION_BUDGET_USD`, default $0.50). Claude defaults to
   `claude-opus-5-5` at low effort with server-side refusal fallback. Local inference costs $0
@@ -274,10 +347,12 @@ The pill above the dock names the problem. The usual fixes:
 
 ```sh
 npm run typecheck   # strict TS across all packages and the app
-npm test            # 117 tests: policies, memory, grammar, brevity, parsers, geometry, voice
+npm test            # 518 tests: policies, memory, grammar, brevity, parsers, geometry, voice
                     # (WAV, resampling, voice-activity detection, mis-hearing fixes), a hermetic
-                    # end-to-end run on a throwaway repo, and live runs on your repos and on
-                    # real speech through local Whisper
+                    # end-to-end run on a throwaway repo, live runs on your repos and on real
+                    # speech through local Whisper; and the ledger and trends, commitments and
+                    # due dates, the calendar (.ics), push policy, the Claude and Ollama tool
+                    # loops and budget gating for lookups
 npm run build
 AIOS_DATA_DIR=$(mktemp -d) npm start &   # throwaway state: the e2e run drafts a real patch
 npm run e2e               # 20 checks in real Chromium + screenshots in artifacts/e2e/, including
@@ -301,12 +376,19 @@ the state through MongoDB when `AIOS_TEST_MONGODB_URI` points at a throwaway dat
   remains an option in Settings (Chrome sends audio to Google; Safari to Apple and needs
   Dictation on). Typing always works. OpenAI Realtime and ElevenLabs are implemented but
   **unverified here** (no keys were used).
-- The routine scheduler is in-process and runs while a HUD is open — not Inngest.
+- The routine scheduler is in-process — not Inngest. It runs while a HUD is open, or always with
+  `AIOS_ALWAYS_ON=1` (the launchd service). On Render's free tier the HQ still sleeps after 15 idle
+  minutes, so its routines pause too.
+- Google Calendar writes go through the connecting founder's account; the co-founder's own
+  personal calendar is not connected (only the shared one). iMessage pushes
+  ask macOS for permission to control Messages the first time; the Claude tool loop is verified
+  against a scripted SDK client (no key was used), the local Gemma loop against your real repos.
+- The ledger starts the day it is installed: week-over-week comparisons need a week of rows.
 - Memory search needs `embeddinggemma:300m` pulled for retrieval by meaning (else hashed n-grams); pgvector isn't used.
 - Model weights don't change from use: “learning” is the memory layer above, not fine-tuning.
 - The hosted HQ is for a small team (the founders in `team`), not a multi-tenant service: one
-  server process, file-backed state mirrored to MongoDB every 5 seconds (a crash can lose those
-  last seconds), and on Render's free tier a one-minute wake-up after 15 idle minutes. Routines
+  server process, database-backed messages with confirmed writes, plus private memory/profile snapshots
+  flushed on API writes (background routine changes sync every 5 seconds), and on Render's free tier a one-minute wake-up after 15 idle minutes. Routines
   run there only while someone has the HQ open, as on the Mac.
 - On the hosted HQ, J.A.R.V.I.S. hears you through the browser's recognizer (Chrome sends audio
   to Google; Safari to Apple) and speaks with the browser's voice; local Whisper and the Daniel

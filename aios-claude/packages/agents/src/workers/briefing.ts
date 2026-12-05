@@ -1,5 +1,9 @@
-import type { PortfolioSnapshot, ProjectSnapshot, ServiceHealth } from '@aios/portfolio';
+import { isProspectMeeting, localDate, type PortfolioSnapshot, type ProjectSnapshot, type ServiceHealth } from '@aios/portfolio';
+import { trackAdvice } from '../answer-context';
 import { ago, nextStepOf, projectName, sinceMonth, soleVenture, spokenDate, spokenLabel, teammates, type RunEnv } from '../context';
+import { spokenDue } from '../due';
+import { gatherInsight, memberWeek, momentumSentence, slippedSentence, type Insight } from '../insight';
+import { trendsText } from '../ledger';
 import { capitalize, humanList, pick, relativeDays, spokenCount } from '../jarvis-persona';
 import { asksFor, unreadFor, type TeamMessage } from '../team';
 import { feedsSentence, investorPositionSummary, salesClause, STAGE_LABEL } from './feeds';
@@ -89,6 +93,8 @@ async function ventureBrief(env: RunEnv, id: string): Promise<void> {
   const { unread, asks } = channelFor(env);
   const mates = teammates(env).map((m) => m.name);
 
+  // What AIOS remembers over time: the ledger, promises and advice, the calendar, the team's week.
+  const insight = await gatherInsight(env, snapshot, { owner: env.actor?.id ?? null, record: true });
   const pace = sales ? (sales.killCriterion.conversations.behindBy > 0 ? `, ${sales.killCriterion.conversations.behindBy} behind pace` : ', on pace') : '';
   const first = sales
     ? `${callsign}, ${name} has ${salesClause(sales)}${pace}.`
@@ -96,28 +102,33 @@ async function ventureBrief(env: RunEnv, id: string): Promise<void> {
       ? `${callsign}, ${spokenCount(kill.daysLeft, 'day')} to ${name}'s kill criterion, and I can't count conversations until the sales link is connected.`
       : `${callsign}, ${name} has no sales numbers or kill-criterion date on file.`;
 
-  let second = '';
   // An unread open ask is counted once, as an ask.
   const notes = unread.filter((m) => !(m.kind === 'ask' && !m.done));
+  let teammate = '';
   if (notes.length || asks.length) {
     const from = humanList([...new Set([...notes, ...asks].map((m) => env.team?.member(m.from)?.name ?? m.from))]);
     const parts = [notes.length ? spokenCount(notes.length, 'new message') : '', asks.length ? spokenCount(asks.length, 'open ask') : ''].filter(Boolean);
     const latest = (notes[notes.length - 1] ?? asks[0]) as TeamMessage;
-    second = `${from} left you ${parts.join(' and ')}; the latest: ${gist(latest.text, 80)}.`;
-  } else if (next) {
-    second = `The ${spokenLabel(next.label)} is due ${relativeDays(next.daysLeft)}.`;
+    teammate = `${from} left you ${parts.join(' and ')}; the latest: ${gist(latest.text, 80)}.`;
   }
+  const nextDate = next ? `The ${spokenLabel(next.label)} is due ${relativeDays(next.daysLeft)}.` : '';
+  const slipped = slippedSentence(insight);
+  const momentum = momentumSentence(insight);
+  const meetings = todaysMeetingsSentence(insight);
 
   const leads = sales?.inbound.newLeads ?? 0;
   const move = sales?.recentMoves[0];
   const commit = project.git?.lastCommit;
-  const third = leads > 0
+  const latestNews = leads > 0
     ? `${capitalize(spokenCount(leads, 'new website lead'))} ${leads === 1 ? 'is' : 'are'} waiting in the CRM inbox.`
     : move && Date.now() - Date.parse(move.at) < 3 * 86_400_000
       ? `Latest move: ${move.firm} to ${STAGE_LABEL[move.to]}${move.by ? `, by ${move.by}` : ''}, ${ago(move.at)}.`
-      : commit
-        ? `The last commit landed ${ago(commit.date)}: “${speakableSubject(commit.subject, 60)}”.`
-        : '';
+      : '';
+  const lastCommit = commit ? `The last commit landed ${ago(commit.date)}: “${speakableSubject(commit.subject, 60)}”.` : '';
+  // Second: what slipped, else momentum, else who is waiting on you, else the next date.
+  // Third: whoever is waiting (if not said yet), then today's meetings, news, the date, the code.
+  const second = slipped || momentum || teammate || nextDate;
+  const third = [teammate, slipped ? momentum : '', meetings, latestNews, nextDate, lastCommit].find((sentence) => sentence && sentence !== second) ?? '';
 
   const detail = [
     `${name} — ${project.tagline}`,
@@ -128,6 +139,7 @@ async function ventureBrief(env: RunEnv, id: string): Promise<void> {
     project.git ? `Code: ${project.git.branch}${project.github ? ` on GitHub (${project.github.repo})` : ''} · ${project.git.commits30d} commits in 30 days · last ${commit ? `${commit.date.slice(0, 10)} “${commit.subject}”` : 'none'}${project.git.dirty ? ` · ${project.git.dirty} uncommitted` : ''}` : '',
     project.github?.pulls.length ? `Open pull requests: ${project.github.pulls.map((p) => `#${p.number} ${p.title}`).join('; ')}` : '',
     ...snapshot.services.filter((s) => s.alertOnDown && !s.ok).map((s) => `Service down: ${s.name}`),
+    ...briefInsightLines(env, insight),
   ].filter(Boolean).join('\n');
   scope.artifact({ kind: 'report', title: `${env.config.team?.name ?? name} — brief`, project: id, body: detail });
   scope.say([first, second, third].filter(Boolean).join(' '));
@@ -145,9 +157,15 @@ async function ventureFocus(env: RunEnv, id: string): Promise<void> {
   if (!snapshot || !project) return plan.fail('Portfolio unavailable');
   const sales = snapshot.feeds.sales?.ok ? snapshot.feeds.sales.feed : null;
   const { asks } = channelFor(env);
+  const insight = await gatherInsight(env, snapshot, { owner: env.actor?.id ?? null, record: true });
   const ladder: string[] = [];
   const oldest = asks[0];
   if (oldest) ladder.push(`Answer ${env.team?.member(oldest.from)?.name ?? oldest.from}'s ask from ${ago(oldest.at)}: ${gist(oldest.text, 90)}`);
+  for (const promised of insight.overdue.slice(0, 2)) ladder.push(`Keep your promise: ${promised.text} (was due ${spokenDue(promised.due ?? insight.today)})`);
+  for (const promised of insight.dueToday.slice(0, 2)) ladder.push(`Due today: ${promised.text}`);
+  const meetings = todaysMeetingsSentence(insight);
+  if (meetings) ladder.push(`Prepare: ${meetings.replace(/\.$/, '')}`);
+  if (insight.trends.unloggedMeetings) ladder.push(`Log ${spokenCount(insight.trends.unloggedMeetings, 'recent prospect meeting')} in the CRM: the conversation count has not moved`);
   if (sales && sales.inbound.newLeads > 0) ladder.push(`Work the CRM inbox: ${spokenCount(sales.inbound.newLeads, 'new website lead')} waiting`);
   if (sales && sales.killCriterion.conversations.behindBy > 0) {
     const k = sales.killCriterion.conversations;
@@ -165,7 +183,35 @@ async function ventureFocus(env: RunEnv, id: string): Promise<void> {
     return;
   }
   const [top, then] = ladder;
-  scope.say(`Today, ${callsign}: ${top}.${then ? ` Then: ${then.charAt(0).toLowerCase()}${then.slice(1)}.` : ''}`);
+  const nag = insight.repeated.find((c) => c.times >= 3 && top && !top.toLowerCase().includes(c.text.toLowerCase().slice(0, 20)));
+  scope.say(`Today, ${callsign}: ${top}.${then ? ` Then: ${then.charAt(0).toLowerCase()}${then.slice(1)}.` : ''}${nag ? ` And still open after ${spokenCount(nag.times, 'reminder')}: ${nag.text.charAt(0).toLowerCase()}${nag.text.slice(1)}.` : ''}`);
+  // The top of the ladder is advice: if it is still the top tomorrow, that is worth saying.
+  // Promises, asks and meetings are tracked where they live; only AIOS's own recommendation is advice.
+  if (top && !/^(?:Keep your promise|Due today|Answer |Prepare:|Log )/.test(top)) trackAdvice(env, `${top}.`, 'focus', top);
+}
+
+/** "You have two prospect meetings today, the first at 10:00 AM." (empty without a calendar or meetings). */
+function todaysMeetingsSentence(insight: Insight): string {
+  if (!insight.calendar?.ok) return '';
+  const todays = insight.calendar.events.filter((e) => isProspectMeeting(e) && localDate(new Date(e.start)) === insight.today && e.start >= insight.now - 30 * 60_000);
+  if (!todays.length) return '';
+  const first = todays[0] as (typeof todays)[number];
+  return `You have ${spokenCount(todays.length, 'prospect meeting')} today, the first at ${new Date(first.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`;
+}
+
+/** The brief panel's memory: trends, promises, repeated advice, the team's week. */
+function briefInsightLines(env: RunEnv, insight: Insight): string[] {
+  const names = (id: string) => env.portfolio.project(id)?.name ?? env.config.team?.members.find((m) => m.id === id)?.name ?? id;
+  const lines = ['', 'Trends:', ...trendsText(insight.trends, names).split('\n').map((l) => `  ${l}`)];
+  if (insight.overdue.length) lines.push(`Overdue promises: ${insight.overdue.map((c) => `${c.text} (due ${c.due})`).join('; ')}`);
+  if (insight.dueToday.length) lines.push(`Due today: ${insight.dueToday.map((c) => c.text).join('; ')}`);
+  if (insight.repeated.length) lines.push(`Advice given more than once, still open: ${insight.repeated.slice(0, 3).map((c) => `${c.text} (${c.times}×)`).join('; ')}`);
+  for (const m of env.config.team?.members ?? []) {
+    if (m.id === env.actor?.id) continue;
+    const week = memberWeek(m.id, insight, env.config.team?.members ?? []);
+    if (week) lines.push(week);
+  }
+  return lines;
 }
 
 export async function brief(env: RunEnv): Promise<void> {

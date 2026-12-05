@@ -1,4 +1,4 @@
-import type { MemoryHit, MemoryRecord, MemoryTier } from '@aios/memory';
+import { memoryOwnedBy, memoryVisibleTo, type MemoryHit, type MemoryRecord, type MemoryTier } from '@aios/memory';
 import { localDate } from '@aios/portfolio';
 import { z } from 'zod';
 import { projectName, type RunEnv } from '../context';
@@ -15,12 +15,12 @@ export async function retrieve(
   const { result } = await scope.tool<MemoryHit[]>(
     'memory',
     `Hybrid retrieval · “${query.slice(0, 60)}”`,
-    { tool: 'memory.search', args: { query, limit: options.limit ?? 6, ...(options.tiers ? { tiers: options.tiers } : {}), ...(options.project ? { project: options.project } : {}) } },
+    { tool: 'memory.search', args: { query, actor: env.actor?.id, limit: options.limit ?? 6, ...(options.tiers ? { tiers: options.tiers } : {}), ...(options.project ? { project: options.project } : {}) } },
     { parentId: options.parentId ?? null },
   );
   if (result.status !== 'ok') return [];
   // Earlier "what do you remember…" turns would only echo the question back.
-  const hits = result.result.filter((hit) => !(hit.record.tier === 'working' && hit.record.tags.includes('memory_search')));
+  const hits = result.result.filter((hit) => memoryVisibleTo(hit.record, env.actor?.id) && !(hit.record.tier === 'working' && hit.record.tags.includes('memory_search')));
   scope.memory(query, hits, `BM25 + ${memory.embedderId} · RRF k=60`);
   // Retrieved context flows back to the planner: the HUD draws this as beams out of the core.
   if (hits.length) scope.route('memory', 'orchestrator');
@@ -30,12 +30,16 @@ export async function retrieve(
 /** The working-memory tag that keeps each founder's conversation their own. */
 export const actorTag = (id: string) => `actor:${id}`;
 
-/** The last `limit` turns of this speaker's conversation, oldest first. */
-export function recentConversation(env: Pick<RunEnv, 'memory' | 'actor'>, limit: number): string {
+/** How far back "the conversation" reaches: a quip from last week should not colour today's answer. */
+export const CONVERSATION_WINDOW_MS = 6 * 60 * 60_000;
+
+/** The last `limit` turns of this speaker's conversation within the window, oldest first. */
+export function recentConversation(env: Pick<RunEnv, 'memory' | 'actor'>, limit: number, maxAgeMs = CONVERSATION_WINDOW_MS, now = Date.now()): string {
   const tag = env.actor ? actorTag(env.actor.id) : null;
   return env.memory
     .list({ tier: 'working' })
     .filter((r) => (tag ? r.tags.includes(tag) : !r.tags.some((t) => t.startsWith('actor:'))))
+    .filter((r) => now - r.createdAt <= maxAgeMs)
     .slice(0, limit)
     .reverse()
     .map((r) => r.text)
@@ -100,13 +104,13 @@ export async function forget(env: RunEnv, query: string): Promise<void> {
   const { scope, callsign, memory, persistMemory } = env;
   scope.phase('THINKING');
   const hits = await retrieve(env, query, { tiers: ['semantic'], limit: 6 });
-  const target = hits.find((hit) => hit.record.tags.includes('user-note'));
+  const target = hits.find((hit) => hit.record.tags.includes('user-note') && memoryOwnedBy(hit.record, env.actor?.id));
   if (!target) {
     scope.say(`I have no note of yours matching that, ${callsign}. Curated facts come from your documents; change the document instead.`);
     return;
   }
   scope.lobe('memory', 1, 'Forget a note');
-  const { result } = await scope.tool<MemoryRecord>('memory', 'Forget a note', { tool: 'memory.forget', args: { id: target.record.id } });
+  const { result } = await scope.tool<MemoryRecord>('memory', 'Forget a note', { tool: 'memory.forget', args: { id: target.record.id, actor: env.actor?.id } });
   if (result.status !== 'ok') {
     scope.say(`I couldn't remove that note, ${callsign}.`);
     return;
@@ -115,7 +119,7 @@ export async function forget(env: RunEnv, query: string): Promise<void> {
   const phrases = [target.record.source?.path === 'conversation' ? target.record.source.quote : undefined, stripSaid(target.record.text)]
     .flatMap((p) => (p ? [normalize(p)] : []))
     .filter((p) => p.split(' ').length >= 3);
-  const traces = [...memory.list({ tier: 'working' }), ...memory.list({ tier: 'episodic' })].filter((r) => phrases.some((p) => normalize(r.text).includes(p)));
+  const traces = [...memory.list({ tier: 'working' }), ...memory.list({ tier: 'episodic' })].filter((r) => memoryOwnedBy(r, env.actor?.id) && phrases.some((p) => normalize(r.text).includes(p)));
   for (const trace of traces) memory.remove(trace.id);
   if (traces.length) persistMemory();
   scope.say(`Forgotten, ${callsign}: ${firstSentence(stripSaid(target.record.text))}.`);
@@ -123,7 +127,7 @@ export async function forget(env: RunEnv, query: string): Promise<void> {
 
 /** Owner statements worth mining: first person or a standing instruction, and not a question or command. */
 const STATEMENT = /\b(?:i|i'm|im|i've|i'll|i'd|my|mine|we|we're|we've|we'll|our|us)\b|\bfrom now on\b|\b(?:call|prefer|always|never)\b/;
-const NOT_A_STATEMENT = /\?\s*$|^(?:what|when|where|who|whom|whose|which|why|how|is|are|am|was|were|do|does|did|can|could|should|would|will|shall|may|might|have|has|had|tell|give|show|list|explain)\b/;
+const NOT_A_STATEMENT = /\?\s*$|^(?:what|when|where|who|whom|whose|which|why|how|is|are|am|was|were|do|does|did|can|could|should|would|will|shall|may|might|have|has|had|tell|give|show|list|explain)\b|^i(?:'d| would) like\b|^i (?:want|need) you to\b|^(?:can|could|would) you\b|^please\b/;
 
 export function worthLearning(utterance: string): boolean {
   const text = utterance.trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
@@ -136,7 +140,8 @@ const LEARN_PROMPT = [
   'A fact is something the owner stated that will still be true and useful later: a preference, decision, plan, date, name or alias, or a rule for how the assistant should behave.',
   'quote: copied word for word from the OWNER line, at least three words.',
   'fact: one short third-person sentence, e.g. "The owner calls the LifeStyle project Closet."',
-  'Questions, greetings, commands and small talk contain no facts: reply {"facts":[]}. At most three facts.',
+  'Questions, greetings, commands, requests for the assistant to do something now, jokes and small talk contain no facts: reply {"facts":[]}.',
+  'Keep only facts that would change advice weeks from now (decisions, dates, prices, people and firms, preferences, rules). At most three facts.',
 ].join('\n');
 
 const ExtractionSchema = z.object({
@@ -178,7 +183,7 @@ export function verifiedFacts(utterance: string, modelOutput: string): Array<{ f
  * Local model only, so learning never spends cloud budget or leaves the Mac.
  */
 export async function learn(env: RunEnv, utterance: string): Promise<void> {
-  if (!worthLearning(utterance)) return;
+  if (!worthLearning(utterance) || env.offRecord?.()) return;
   const { scope, router, memory } = env;
   const step = scope.step('memory', 'Learn from what you said', { detail: 'Local model proposes facts; each must quote your words' });
   const completion = await router.complete(
@@ -190,7 +195,7 @@ export async function learn(env: RunEnv, utterance: string): Promise<void> {
     step.skip('No local model online');
     return;
   }
-  const known = new Set(memory.list({ tier: 'semantic' }).map((record) => normalize(stripSaid(record.text))));
+  const known = new Set(memory.list({ tier: 'semantic', actor: env.actor?.id ?? null }).map((record) => normalize(stripSaid(record.text))));
   const facts = verifiedFacts(utterance, completion.text).filter((f) => !known.has(normalize(f.fact)));
   if (facts.length === 0) {
     step.done('Nothing new to keep');
@@ -200,8 +205,23 @@ export async function learn(env: RunEnv, utterance: string): Promise<void> {
   let kept = 0;
   for (const { fact, quote } of facts) {
     const text = `${fact.replace(/\.$/, '')} (said ${today}).`;
-    const { result } = await scope.tool('memory', `Learned: ${fact.slice(0, 90)}`, { tool: 'memory.write', args: { text, tier: 'semantic', tags: ['learned'], quote } }, { parentId: step.id });
+    const { result } = await scope.tool('memory', `Learned: ${fact.slice(0, 90)}`, { tool: 'memory.write', args: { text, tier: 'semantic', tags: ['learned', 'private', ...(env.actor ? [actorTag(env.actor.id)] : [])], quote } }, { parentId: step.id });
     if (result.status === 'ok') kept += 1;
   }
   step.done(`${kept} learned`);
+}
+
+/** "Clean up your memory": old conversation turns and stale brief echoes go; notes, facts and documents stay. */
+export async function pruneMemory(env: RunEnv): Promise<void> {
+  const { scope, callsign } = env;
+  scope.lobe('memory', 1, 'Clean up memory');
+  const { result } = await scope.tool<{ working: number; episodic: number }>('memory', 'Clean up memory', { tool: 'memory.prune', args: { actor: env.actor?.id } });
+  if (result.status !== 'ok') {
+    scope.say(`I couldn't clean up, ${callsign}.`);
+    return;
+  }
+  const { working, episodic } = result.result;
+  scope.say(working + episodic
+    ? `Done, ${callsign}: ${spokenCount(working, 'old conversation turn')} and ${spokenCount(episodic, 'stale episode')} removed. Your notes, curated facts and documents are untouched.`
+    : `Nothing to clean, ${callsign}: no conversation older than a week and no episode older than a month.`);
 }

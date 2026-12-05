@@ -4,6 +4,7 @@ import { SystemStatusSchema, type SystemStatus } from '@aios/agents/status';
 import { PortfolioSnapshotSchema, type PortfolioSnapshot } from '@aios/portfolio/schemas';
 import { TeamMessageSchema, TeamStateSchema, type TeamKind, type TeamState } from '@aios/agents/team';
 import { z } from 'zod';
+import { MemberProfileSchema, type MemberProfile } from '@aios/agents/profile';
 import { readNdjson } from './ndjson';
 
 const MemoryListSchema = z.object({ counts: z.record(z.string(), z.number()), embedder: z.string(), records: z.array(MemoryHitSchema) });
@@ -154,8 +155,8 @@ export class AiosApi {
     }
   }
 
-  async teamPost(text: string, kind: TeamKind, to?: string) {
-    const body = (await this.postJson('/api/team', { text, kind, ...(to ? { to } : {}) })) as { message?: unknown };
+  async teamPost(text: string, kind: TeamKind, to?: string, replyTo?: string) {
+    const body = (await this.postJson('/api/team', { text, kind, ...(to ? { to } : {}), ...(replyTo ? { replyTo } : {}) })) as { message?: unknown };
     return TeamMessageSchema.parse(body.message);
   }
 
@@ -169,8 +170,17 @@ export class AiosApi {
     return TeamMessageSchema.parse(body.message);
   }
 
+  async profile(): Promise<MemberProfile> {
+    return MemberProfileSchema.parse(await this.getJson('/api/profile'));
+  }
+
+  async saveProfile(profile: Pick<MemberProfile, 'callsign' | 'focus' | 'responsibilities' | 'assistantStyle'>): Promise<MemberProfile> {
+    return MemberProfileSchema.parse(await this.postJson('/api/profile', profile, 'PUT'));
+  }
+
   async logout(): Promise<void> {
-    await fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' } }).catch(() => undefined);
+    const response = await fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' } });
+    if (!response.ok) return this.fail(response);
   }
 
   eventsUrl(): string {

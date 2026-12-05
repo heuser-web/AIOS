@@ -301,7 +301,21 @@ export function dossierFor(id: string | undefined): Dossier | undefined {
 
 export const DOSSIER_IDS: readonly string[] = DOSSIERS.map((d) => d.id);
 
-function fullText(d: Dossier): string {
+/** When the dossiers were hand-written. */
+export const DOSSIERS_WRITTEN = '2026-10-19';
+
+/** An owner-approved state paragraph that replaces the hand-written one. */
+export interface StateOverride {
+  state: string;
+  updatedAt: number;
+}
+
+function localDay(at: number): string {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function fullText(d: Dossier, override?: StateOverride): string {
   const lines = [
     `## ${d.name} (${d.id})`,
     d.oneLiner,
@@ -309,7 +323,9 @@ function fullText(d: Dossier): string {
     `Business model: ${d.model}`,
     `Customers: ${d.customers}`,
     `Stack: ${d.stack}`,
-    `State: ${d.state}`,
+    override
+      ? `State (refreshed from live data and approved on ${localDay(override.updatedAt)}): ${override.state}`
+      : `State (hand-written ${DOSSIERS_WRITTEN}; may be stale — live state wins where they differ): ${d.state}`,
     `North star: ${d.northStar}`,
   ];
   if (d.keyDates.length) lines.push(`Key dates:\n${d.keyDates.map((k) => `- ${k}`).join('\n')}`);
@@ -329,7 +345,7 @@ function compactText(d: Dossier): string {
  * line for every other, trimmed to a character budget so a 16K local window keeps room
  * for memories and the question. Focus ids that have no dossier are ignored.
  */
-export function dossierContext(options: { focus?: readonly (string | undefined)[]; budgetChars?: number; active?: readonly string[] } = {}): string {
+export function dossierContext(options: { focus?: readonly (string | undefined)[]; budgetChars?: number; active?: readonly string[]; overrides?: Readonly<Record<string, StateOverride>> } = {}): string {
   const budget = options.budgetChars ?? 9_000;
   const focus = new Set((options.focus ?? []).filter((id): id is string => Boolean(id)));
   // Archived ventures never reach a prompt: on a shared HQ they are none of the other founder's business.
@@ -339,7 +355,7 @@ export function dossierContext(options: { focus?: readonly (string | undefined)[
   const parts: string[] = [];
   let used = 0;
   for (const d of full) {
-    const text = fullText(d);
+    const text = fullText(d, options.overrides?.[d.id]);
     if (used + text.length > budget) break;
     parts.push(text);
     used += text.length;

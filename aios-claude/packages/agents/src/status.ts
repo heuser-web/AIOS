@@ -63,5 +63,22 @@ export const SystemStatusSchema = z.object({
     })
     .nullable()
     .default(null),
+  /**
+   * What AIOS keeps over time and how it reaches the owner: days in the ledger, open commitments,
+   * whether routines run with no HUD open (AIOS_ALWAYS_ON) and which push channels are set.
+   */
+  insight: z
+    .object({
+      ledgerDays: z.number(),
+      openPromises: z.number(),
+      overdue: z.number(),
+      alwaysOn: z.boolean(),
+      calendar: z.boolean(),
+      /** Connected calendars, by name only ("Google · shared “LifeSwitch HQ”"). */
+      calendars: z.array(z.string()).default([]),
+      push: z.array(z.object({ id: z.string(), label: z.string(), trust: z.enum(['private', 'third-party']) })),
+    })
+    .nullable()
+    .default(null),
 });
 export type SystemStatus = z.infer<typeof SystemStatusSchema>;

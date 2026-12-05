@@ -8,8 +8,6 @@ export type TeamChange =
   | { change: 'posted' | 'done' | 'reopened'; message: TeamMessage }
   | { change: 'presence'; online: string[] };
 
-const KEEP = 2_000;
-
 interface TeamFile {
   version: 1;
   messages: TeamMessage[];
@@ -39,19 +37,20 @@ export class TeamStore {
     return id ? this.members.find((m) => m.id === id) : undefined;
   }
 
-  /** Oldest first, the most recent `limit`. */
-  list(limit = 200): TeamMessage[] {
-    return this.messages.slice(-limit);
+  /** Oldest first. History is never silently discarded; callers may request a recent window. */
+  list(limit?: number): TeamMessage[] {
+    return limit === undefined ? [...this.messages] : this.messages.slice(-Math.max(1, limit));
   }
 
   lastRead(member: string): number {
     return this.reads[member] ?? 0;
   }
 
-  post(input: { from: string; kind: TeamKind; text: string; to?: string | undefined; via?: TeamMessage['via'] }): TeamMessage {
+  post(input: { from: string; kind: TeamKind; text: string; to?: string | undefined; replyTo?: string | undefined; via?: TeamMessage['via'] }): TeamMessage {
     if (!this.member(input.from)) throw new Error(`Unknown team member: ${input.from}`);
     if (input.to && !this.member(input.to)) throw new Error(`Unknown team member: ${input.to}`);
-    const text = input.text.replace(/\s+/g, ' ').trim().slice(0, 2000);
+    if (input.replyTo && !this.messages.some((m) => m.id === input.replyTo)) throw new Error('The message you are replying to no longer exists.');
+    const text = input.text.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').trim().slice(0, 2000);
     if (!text) throw new Error('Empty message');
     const at = Math.max(this.now(), (this.messages[this.messages.length - 1]?.at ?? 0) + 1);
     const message: TeamMessage = {
@@ -62,11 +61,11 @@ export class TeamStore {
       text,
       via: input.via ?? 'board',
       ...(input.to && input.to !== input.from ? { to: input.to } : {}),
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}),
     };
     this.messages.push(message);
-    if (this.messages.length > KEEP) this.messages.splice(0, this.messages.length - KEEP);
     // Posting never marks anything read: a note said by voice must not bury one the author has not seen.
-    this.save();
+    try { this.save(); } catch (error) { this.messages.pop(); throw error; }
     this.emit({ change: 'posted', message });
     return message;
   }
@@ -77,19 +76,29 @@ export class TeamStore {
     const message = this.messages.find((m) => m.id === id);
     if (!message || message.kind !== 'ask') return null;
     if (done === Boolean(message.done)) return message;
+    const previous = message.done;
     if (done) message.done = { by, at: this.now() };
     else delete message.done;
-    this.save();
+    try { this.save(); } catch (error) {
+      if (previous) message.done = previous;
+      else delete message.done;
+      throw error;
+    }
     this.emit({ change: done ? 'done' : 'reopened', message });
     return message;
   }
 
   markRead(member: string, at = this.now()): number {
     if (!this.member(member)) return 0;
-    const capped = Math.min(at, this.now());
+    const capped = Math.min(at, Math.max(this.now(), this.messages.at(-1)?.at ?? 0));
     if (capped > (this.reads[member] ?? 0)) {
+      const previous = this.reads[member];
       this.reads[member] = capped;
-      this.save();
+      try { this.save(); } catch (error) {
+        if (previous === undefined) delete this.reads[member];
+        else this.reads[member] = previous;
+        throw error;
+      }
     }
     return this.reads[member] ?? 0;
   }
@@ -135,7 +144,7 @@ export class TeamStore {
    * Mac side: folds the HQ's thread into this copy. New messages are announced like local
    * posts (so the Mac's J.A.R.V.I.S. reads them out); closed or reopened asks follow.
    */
-  ingest(messages: readonly TeamMessage[], reads: Readonly<Record<string, number>> = {}): number {
+  ingest(messages: readonly TeamMessage[], reads: Readonly<Record<string, number>> = {}, persist = true): number {
     const ids = new Set(this.members.map((m) => m.id));
     const byId = new Map(this.messages.map((m) => [m.id, m]));
     const fresh: TeamMessage[] = [];
@@ -147,9 +156,10 @@ export class TeamStore {
       const known = byId.get(incoming.id);
       if (!known) {
         fresh.push(incoming);
+        byId.set(incoming.id, incoming);
         continue;
       }
-      if (Boolean(known.done) !== Boolean(incoming.done)) {
+      if (known.done?.at !== incoming.done?.at || known.done?.by !== incoming.done?.by) {
         if (incoming.done) known.done = incoming.done;
         else delete known.done;
         changed.push({ change: incoming.done ? 'done' : 'reopened', message: known });
@@ -165,8 +175,7 @@ export class TeamStore {
     if (!fresh.length && !changed.length && !readsMoved) return 0;
     this.messages.push(...fresh);
     this.messages.sort((a, b) => a.at - b.at);
-    if (this.messages.length > KEEP) this.messages.splice(0, this.messages.length - KEEP);
-    this.save();
+    if (persist) this.save();
     for (const message of fresh) this.emit({ change: 'posted', message });
     for (const c of changed) this.emit(c);
     return fresh.length + changed.length;
@@ -195,12 +204,9 @@ export class TeamStore {
       this.messages = (Array.isArray(raw.messages) ? raw.messages : [])
         .map((m) => TeamMessageSchema.safeParse(m))
         .flatMap((r) => (r.success && ids.has(r.data.from) ? [r.data] : []))
-        .sort((a, b) => a.at - b.at)
-        .slice(-KEEP);
+        .sort((a, b) => a.at - b.at);
       for (const [id, at] of Object.entries(raw.reads ?? {})) if (ids.has(id) && typeof at === 'number') this.reads[id] = at;
-    } catch {
-      // a corrupt file is rewritten on the next post
-    }
+    } catch { throw new Error('The saved board could not be read. Restore storage before continuing.'); }
   }
 
   private save(): void {
@@ -211,8 +217,6 @@ export class TeamStore {
       const payload: TeamFile = { version: 1, messages: this.messages, reads: this.reads };
       writeFileSync(temp, JSON.stringify(payload), 'utf8');
       renameSync(temp, this.file);
-    } catch {
-      // the thread stays in memory; the next write retries
-    }
+    } catch { throw new Error('Your message could not be saved. Please try again.'); }
   }
 }

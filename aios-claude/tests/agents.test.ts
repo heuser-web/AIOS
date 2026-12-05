@@ -95,7 +95,8 @@ describe('wire contracts', () => {
   it('validates commands, decisions and events', () => {
     expect(CommandRequestSchema.safeParse({ text: '  brief me ', source: 'voice' }).success).toBe(true);
     expect(CommandRequestSchema.safeParse({ text: '', source: 'voice' }).success).toBe(false);
-    expect(CommandRequestSchema.safeParse({ text: 'x'.repeat(601), source: 'text' }).success).toBe(false);
+    expect(CommandRequestSchema.safeParse({ text: 'x'.repeat(4000), source: 'text' }).success).toBe(true);
+    expect(CommandRequestSchema.safeParse({ text: 'x'.repeat(4001), source: 'text' }).success).toBe(false);
     expect(DecisionRequestSchema.safeParse({ approvalId: 'apv_123', argsHash: 'not-a-hash', decision: 'approve', source: 'click' }).success).toBe(false);
     expect(BrainEventSchema.safeParse({ type: 'lobe', runId: 'r', lobe: 'coding', intensity: 0.5 }).success).toBe(true);
     expect(BrainEventSchema.safeParse({ type: 'lobe', runId: 'r', lobe: 'spleen', intensity: 0.5 }).success).toBe(false);

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import styles from './LoginForm.module.css';
 
 interface Props {
   teamName: string;
@@ -14,6 +15,7 @@ export function LoginForm({ teamName, venture, members }: Props) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showCode, setShowCode] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -37,11 +39,11 @@ export function LoginForm({ teamName, venture, members }: Props) {
   };
 
   return (
-    <main className="login">
-      <form className="login-card" onSubmit={(e) => void submit(e)} aria-labelledby="login-title">
-        <p className="login-eyebrow">J.A.R.V.I.S. · {venture}</p>
+    <main className={`login ${styles.login}`}>
+      <form className={`login-card ${styles.card}`} onSubmit={(e) => void submit(e)} aria-labelledby="login-title">
+        <p className="login-eyebrow">{venture.toLowerCase() === 'lifeswitch' ? 'LIFESWITCH' : venture.toUpperCase()} / FOUNDERS’ WORKSPACE</p>
         <h1 id="login-title">{teamName}</h1>
-        <p className="login-lede">The founders’ command center: live sales, the board you share, and a chief of staff who knows the company.</p>
+        <p className="login-lede">Your shared space to build LifeSwitch. Stay in sync, work through ideas, and get help from a Jarvis that knows you.</p>
         {members.length === 0 ? (
           <p className="login-error" role="alert">No founder can sign in yet: set AIOS_ACCESS_&lt;NAME&gt; for each founder on the server (at least 10 characters).</p>
         ) : (
@@ -50,20 +52,21 @@ export function LoginForm({ teamName, venture, members }: Props) {
               <legend>Who’s signing in</legend>
               {members.map((m) => (
                 <label key={m.id} className={member === m.id ? 'is-on' : ''}>
-                  <input type="radio" name="member" value={m.id} checked={member === m.id} onChange={() => setMember(m.id)} />
+                  <input type="radio" name="member" value={m.id} checked={member === m.id} onChange={() => { setMember(m.id); setCode(''); setError(null); }} />
                   {m.name}
                 </label>
               ))}
             </fieldset>
             <label className="login-code">
               <span>Access code</span>
-              <input type="password" autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} required minLength={1} autoFocus />
+              <input type={showCode ? "text" : "password"} autoComplete="current-password" value={code} onChange={(e) => setCode(e.target.value)} required minLength={1} autoFocus />
             </label>
+            <button type="button" className={styles.reveal} aria-pressed={showCode} onClick={() => setShowCode((v) => !v)}>{showCode ? 'Hide access code' : 'Show access code'}</button>
             {error && <p className="login-error" role="alert">{error}</p>}
             <button type="submit" className="login-go" disabled={busy || !code}>{busy ? 'Checking…' : 'Enter HQ'}</button>
           </>
         )}
-        <p className="login-foot">Signed in for 30 days on this browser. Lost a device? Rotate AIOS_SESSION_SECRET on the server to sign everyone out.</p>
+        <p className="login-foot">Your own sign-in. Your own Jarvis. One shared LifeSwitch workspace. You stay signed in for 30 days on this browser.</p>
       </form>
     </main>
   );

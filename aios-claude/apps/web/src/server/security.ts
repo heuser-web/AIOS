@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { getRuntime } from './runtime';
 import { HOSTED, readSession, tokenMatches } from './team-auth';
+import { storageReady } from './state-sync';
 
 const holder = globalThis as typeof globalThis & { __aiosToken?: string };
 
@@ -55,6 +56,7 @@ export function guard(request: Request, options: { allowQueryToken?: boolean } =
     const session = readSession(request);
     if (!session) return Response.json({ error: 'Signed out — reload to sign in.', signIn: '/login' }, { status: 401, headers: { 'cache-control': 'no-store' } });
     if (!tokenMatches(session, header ?? query)) return deny('Missing or stale session token — reload the page.');
+    if (!storageReady()) return Response.json({ error: 'Shared storage is unavailable. Please try again after the connection is restored.' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     return null;
   }
   if (!LOCAL_HOST.test(host)) return deny('AIOS only answers on localhost.');

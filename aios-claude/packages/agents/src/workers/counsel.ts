@@ -1,10 +1,10 @@
-import { activeVentures, personaFor, portfolioContext, projectName, soleVenture, teamContext, type RunEnv } from '../context';
-import { annotateDates } from '../dates';
+import { TOOL_NUDGE, TOOL_RULES, modelToolset } from '../agent-tools';
+import { answerContext, focusLabel, trackAdvice } from '../answer-context';
+import { activeVentures, personaFor, projectName, soleVenture, type RunEnv } from '../context';
 import { dossierContext, dossiersMentioned } from '../dossiers';
 import { buildCounselPrompt, splitSentences } from '../jarvis-persona';
 import { playbookFor, PLAYBOOK_CATEGORIES } from '../playbook';
-import { readSnapshot } from './briefing';
-import { learn, recentConversation, retrieve } from './memory';
+import { learn } from './memory';
 
 export interface CounselParts {
   /** What J.A.R.V.I.S. says aloud: verdict, the reason, the next action. */
@@ -12,6 +12,8 @@ export interface CounselParts {
   /** The full written counsel for the panel. */
   written: string;
   verdict: string | null;
+  /** The NEXT line: the one action for today (tracked as advice). */
+  next: string | null;
 }
 
 const LABEL = /^\s*\**\s*(VERDICT|WHY|CONDITION|RISKS?|NEXT)\s*\**\s*:\s*(.*)$/i;
@@ -41,14 +43,14 @@ export function splitCounsel(text: string): CounselParts {
   const next = fields.NEXT?.join(' ').trim() || '';
   if (!verdict) {
     const sentences = splitSentences(clean.replace(/^[-*•]\s+/gm, '').replace(/\s+/g, ' '));
-    return { spoken: sentences.slice(0, 3).join(' ') || clean.slice(0, 300), written: clean, verdict: null };
+    return { spoken: sentences.slice(0, 3).join(' ') || clean.slice(0, 300), written: clean, verdict: null, next: null };
   }
   const spoken = [verdict, why, next].filter(Boolean).map((s) => (/[.!?]$/.test(s) ? s : `${s}.`)).join(' ');
   const written = ['VERDICT', 'WHY', 'CONDITION', 'RISKS', 'NEXT']
     .filter((k) => fields[k]?.length)
     .map((k) => (k === 'RISKS' ? `Risks:\n${(fields[k] as string[]).map((r) => (r.startsWith('-') ? r : `- ${r.replace(/^[*•]\s*/, '')}`)).join('\n')}` : `${k.charAt(0)}${k.slice(1).toLowerCase()}: ${(fields[k] as string[]).join(' ')}`))
     .join('\n');
-  return { spoken, written, verdict };
+  return { spoken, written, verdict, next: next || null };
 }
 
 /**
@@ -65,39 +67,30 @@ export async function counsel(env: RunEnv, question: string, project?: string): 
   if (project) focus.add(project);
   const sole = soleVenture(env);
   if (sole) focus.add(sole);
-  const label = focus.size ? [...focus].map((id) => projectName(env, id)).join(', ') : 'the portfolio';
-  const plan = scope.step('orchestrator', `Plan: counsel on ${label}`, { detail: 'Dossiers → recall → live numbers → verdict first' });
-  const hits = await retrieve(env, question, { limit: 6, parentId: plan.id, ...(focus.size === 1 ? { project: [...focus][0] as string } : {}) });
-  const snapshot = await readSnapshot(env, plan.id);
+  const label = focusLabel(env, [...focus]);
+  const plan = scope.step('orchestrator', `Plan: counsel on ${label}`, { detail: 'Live state → dossiers → recall → verdict first, with lookups' });
+  const { context, hits } = await answerContext(env, question, {
+    focus: [...focus], dossierChars: focus.size ? 8_000 : 5_000, planId: plan.id, turns: 4,
+    ...(focus.size === 1 ? { memoryProject: [...focus][0] as string } : {}),
+  });
   plan.done(`${focus.size || 'all'} dossier${focus.size === 1 ? '' : 's'} · ${hits.length} memories`);
-  const conversation = recentConversation(env, 4);
-  const context = annotateDates(
-    [
-      teamContext(env),
-      `Ventures (dossiers written ${'2026-10-19'}):\n${dossierContext({ focus: [...focus], budgetChars: focus.size ? 9_500 : 5_000, active })}`,
-      snapshot ? `Live portfolio:\n${portfolioContext(snapshot)}` : '',
-      hits.length ? `Memories:\n${hits.map((h) => `- (${h.record.tier}${h.record.project ? `, ${h.record.project}` : ''}) ${h.record.text.slice(0, 360)}`).join('\n')}` : '',
-      conversation ? `Recent conversation:\n${conversation}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n'),
-  );
-  const step = scope.step('orchestrator', 'Form a verdict', { detail: 'Reasoning route · structured counsel' });
-  const completion = await router.complete(
+  const step = scope.step('orchestrator', 'Form a verdict', { detail: 'Reasoning route · structured counsel · may look things up' });
+  const completion = await router.completeWithTools(
     'reason',
     [
-      { role: 'system', content: buildCounselPrompt(personaFor(env)) },
-      { role: 'user', content: `CONTEXT:\n${context}\n\nOWNER ASKS FOR COUNSEL: ${question}` },
+      { role: 'system', content: `${buildCounselPrompt({ ...personaFor(env), tools: true })}\n\n${TOOL_RULES}` },
+      { role: 'user', content: `CONTEXT:\n${context}\n\nOWNER ASKS FOR COUNSEL: ${question}\n\n${TOOL_NUDGE}` },
     ],
-    { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t), maxTokens: 560, temperature: 0.35 },
+    modelToolset(env),
+    { preference: env.route, signal: scope.signal, onToken: (t) => scope.token(t), maxTokens: 700, temperature: 0.35, maxRounds: 4, effort: 'medium' },
   );
   if (!completion) {
     step.skip(router.lastRoute?.reason ?? 'No model online');
     scope.say(`I can't weigh that without a language model, ${callsign} — start Ollama or set a cloud key. The dossier facts are on your right panel meanwhile.`);
-    scope.artifact({ kind: 'report', title: `Dossier — ${label}`, body: dossierContext({ focus: [...focus], budgetChars: 12_000, active }) });
+    scope.artifact({ kind: 'report', title: `Dossier — ${label}`, body: dossierContext({ focus: [...focus], budgetChars: 12_000, active, ...(env.dossiers ? { overrides: env.dossiers.all() } : {}) }) });
     return;
   }
-  step.done(completion.route.label);
+  step.done(`${completion.route.label}${completion.toolCalls.length ? ` · ${completion.toolCalls.length} lookup${completion.toolCalls.length === 1 ? '' : 's'}` : ''}`);
   scope.model(completion.route);
   scope.cost(completion.usd, completion.inputTokens, completion.outputTokens, completion.route.model, completion.local);
   const parts = splitCounsel(completion.text);
@@ -109,6 +102,7 @@ export async function counsel(env: RunEnv, question: string, project?: string): 
     meta: { counsel: true, verdict: parts.verdict ?? '' },
   });
   scope.say(parts.spoken || `I'm afraid I drew a blank, ${callsign}.`, { detail: parts.written });
+  if (completion.text) trackAdvice(env, completion.text, 'counsel', parts.next);
   if (env.route !== 'deterministic') await learn(env, question);
 }
 

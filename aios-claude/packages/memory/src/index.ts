@@ -1,4 +1,5 @@
 export * from './types';
+export { memoryVisibleTo, memoryOwnedBy } from './visibility';
 export { Bm25Index, type ScoredId } from './bm25';
 export { chunkMarkdown, type MarkdownChunk } from './ingest';
 export { reciprocalRankFusion, type FusedId } from './rrf';

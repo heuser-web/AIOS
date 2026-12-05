@@ -158,7 +158,7 @@ export const PushEventSchema = z.discriminatedUnion('type', [
 export type PushEvent = z.infer<typeof PushEventSchema>;
 
 export const CommandRequestSchema = z.object({
-  text: z.string().trim().min(1).max(600),
+  text: z.string().trim().min(1).max(4000),
   source: CommandSourceSchema,
   callsign: z.string().trim().min(1).max(24).optional(),
   route: RoutePreferenceSchema.optional(),

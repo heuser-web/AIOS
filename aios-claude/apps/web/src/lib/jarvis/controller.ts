@@ -174,9 +174,9 @@ export class JarvisController {
     }
   }
 
-  async postTeam(text: string, kind: TeamKind, to?: string): Promise<boolean> {
+  async postTeam(text: string, kind: TeamKind, to?: string, replyTo?: string): Promise<boolean> {
     try {
-      upsertTeamMessage(await this.api.teamPost(text, kind, to));
+      upsertTeamMessage(await this.api.teamPost(text, kind, to, replyTo));
       return true;
     } catch (error) {
       pushToast({ text: error instanceof Error ? error.message : 'Not posted', severity: 'warn' });
@@ -197,13 +197,22 @@ export class JarvisController {
     const team = getJarvis().team;
     const last = team?.messages[team.messages.length - 1];
     if (!team || !last || last.at <= team.lastRead) return;
-    setJarvis((s) => (s.team ? { team: { ...s.team, lastRead: last.at } } : {}));
-    await this.api.teamRead(last.at).catch(() => undefined);
+    try {
+      const at = await this.api.teamRead(last.at);
+      setJarvis((s) => (s.team ? { team: { ...s.team, lastRead: Math.max(s.team.lastRead, at) } } : {}));
+    } catch {
+      // A failed acknowledgment stays unread and can be retried.
+    }
   }
 
   async signOut(): Promise<void> {
-    await this.api.logout();
-    window.location.assign('/login');
+    try {
+      await this.api.logout();
+      this.dispose();
+      window.location.assign('/login');
+    } catch {
+      pushToast({ text: 'Could not sign out. Check your connection and try again.', severity: 'warn' });
+    }
   }
 
   async refreshPortfolio(force = false): Promise<void> {

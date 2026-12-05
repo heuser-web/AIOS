@@ -1,0 +1,30 @@
+.login.login {
+  --login-ground: #17392f;
+  --login-paper: #fffefa;
+  --login-ink: #193b31;
+  --login-muted: #59675d;
+  --login-line: #dce2d6;
+  --login-selected: #e5eddc;
+  --login-brass: var(--brass, #d9be79);
+  background: radial-gradient(ellipse at 15% 20%, #2c5141, transparent 55%), var(--login-ground);
+  min-height: 100dvh;
+  padding: 35px 20px;
+  overflow-y: auto;
+  color-scheme: light;
+}
+.card.card { background: var(--login-paper); color: var(--login-ink); border: 1px solid var(--login-line); border-radius: 15px; padding: 43px; max-width: 480px; width: 100%; box-shadow: 0 25px 90px rgb(0 0 0 / 20%); }
+.card :global(.login-eyebrow) { color: var(--login-muted); font-family: var(--font); font-size: 9px; letter-spacing: 2px; }
+.card h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 400; font-size: 38px; letter-spacing: -1.2px; line-height: 1.2; margin: 13px 0; color: var(--login-ink); }
+.card :global(.login-lede) { color: var(--login-muted); font-size: 14px; line-height: 1.75; margin-bottom: 27px; }
+.card legend, .card :global(.login-code) > span { color: var(--login-ink); font-size: 12px; font-family: var(--font); }
+.card :global(.login-who) label { background: var(--login-paper); color: var(--login-muted); border-color: var(--login-line); min-height: 48px; font-size: 14px; }
+.card :global(.login-who) label:has(input:checked) { background: var(--login-selected); border-color: var(--login-ground); color: var(--login-ink); }
+.card input { color: var(--login-ink); }
+.card :global(.login-code) input { background: var(--login-paper); border-color: var(--login-line); min-height: 48px; font-size: 16px; }
+.card :global(.login-code) input:focus { border-color: var(--login-ground); outline-color: var(--login-ground); }
+.card :global(.login-go) { min-height: 48px; background: var(--login-ground); color: var(--login-paper); border-radius: 7px; font-size: 14px; font-family: var(--font); }
+.card :global(.login-foot) { color: var(--login-muted); font-size: 11px; line-height: 1.65; border-top: 1px solid var(--login-line); padding-top: 21px; margin-top: 24px; }
+.card :global(.login-error) { color: #a23c32; background: #f8eee6; border-color: #e9cbbd; font-size: 13px; }
+.reveal { display: block; min-height: 44px; font-size: 12px; color: var(--login-muted); text-decoration: underline; text-underline-offset: 3px; margin-bottom: 8px; }
+.card button:focus-visible, .card input:focus-visible { outline: 2px solid var(--login-ground); outline-offset: 3px; }
+@media (max-width: 480px) { .card.card { padding: 31px 24px; } .card h1 { font-size: 34px; } }

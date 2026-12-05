@@ -86,13 +86,14 @@ export function salesInterrupts(
   const k = feed.killCriterion;
   if (k.paying.count > seen.paying) {
     const firm = k.paying.firms[k.paying.firms.length - 1];
-    out.push({ key: `sales-paying-${k.paying.count}`, text: `${callsign}, ${name} has a paying firm${firm ? `: ${firm}` : ''}. That's ${k.paying.count} of ${k.paying.target}.`, severity: 'info', lobe: 'operations' });
+    out.push({ key: `sales-paying-${k.paying.count}`, text: `${callsign}, ${name} has a paying firm${firm ? `: ${firm}` : ''}. That's ${k.paying.count} of ${k.paying.target}.`, publicText: `${name} has a new paying firm: ${k.paying.count} of ${k.paying.target}.`, severity: 'info', lobe: 'operations' });
   }
   const moves = feed.recentMoves.filter((m) => !seen.moves.has(m.id) && LOUD_STAGES.has(m.to) && m.to !== 'paying').reverse();
   for (const m of moves) {
     out.push({
       key: `sales-move-${m.id}`,
       text: m.to === 'lost' ? `${m.firm} was marked lost in ${name}.` : `${m.firm} just moved to ${STAGE_LABEL[m.to]} in ${name}${m.by ? `, logged by ${m.by}` : ''}.`,
+      publicText: m.to === 'lost' ? `A firm was marked lost in ${name}.` : `A firm moved to ${STAGE_LABEL[m.to]} in ${name}.`,
       severity: 'info',
       lobe: 'operations',
     });

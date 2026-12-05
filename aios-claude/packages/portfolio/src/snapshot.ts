@@ -210,7 +210,7 @@ export class PortfolioService {
     const github = !exists && project.github ? this.options.mirror?.snapshot(project.id) ?? null : null;
     const git = exists ? await gitSnapshot(root, allowed).catch(() => null) : github ? this.mirroredGit(project.id, github) : null;
     const planning = exists || github ? this.planning(project) : [];
-    const sessions = claudeSessionStats(root, this.options.claudeHome);
+    const sessions = claudeSessionStats(root, this.options.claudeHome, this.now());
     const cursor = cursorAgentStats(root, this.options.cursorHome);
     const lastCursorAt = Math.max(cursor.lastSessionAt ?? 0, opened.get(root) ?? 0) || null;
     const touched = [
@@ -233,6 +233,7 @@ export class PortfolioService {
       activity: {
         claudeSessions: sessions.sessions,
         lastSessionAt: sessions.lastSessionAt,
+        claudeSessions7d: sessions.sessions7d,
         cursorSessions: cursor.sessions,
         lastCursorAt,
         lastTouchedAt: lastTouchedAt === null ? null : Math.round(lastTouchedAt),

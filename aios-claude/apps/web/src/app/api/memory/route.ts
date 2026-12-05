@@ -2,7 +2,7 @@ import { MemorySearchRequestSchema, toHitData } from '@aios/agents';
 import { MEMORY_TIERS, type MemoryTier } from '@aios/memory';
 import { json, parseBody } from '@/server/http';
 import { getRuntime } from '@/server/runtime';
-import { guard } from '@/server/security';
+import { actorOf, guard } from '@/server/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,11 +16,15 @@ export async function GET(request: Request): Promise<Response> {
   const limit = Math.min(200, Math.max(1, Number(params.get('limit') ?? 40) || 40));
   const memory = getRuntime().memory;
   const valid = tier && (MEMORY_TIERS as readonly string[]).includes(tier) ? (tier as MemoryTier) : undefined;
-  const records = memory.list({ ...(valid ? { tier: valid } : {}), limit });
+  const actor = actorOf(request);
+  const records = memory.list({ ...(valid ? { tier: valid } : {}), limit, actor });
   return json({
-    counts: memory.counts(),
+    counts: memory.counts({ actor }),
     embedder: memory.embedderId,
-    records: records.map((record) => toHitData({ record, score: 0, relevance: 0, ranks: { keyword: null, vector: null } })),
+    records: records.map((record) => ({
+      ...toHitData({ record, score: 0, relevance: 0, ranks: { keyword: null, vector: null } }),
+      ...(record.tier === 'working' ? { text: record.text } : {}),
+    })),
   });
 }
 
@@ -32,6 +36,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!body.ok) return body.response;
   const memory = getRuntime().memory;
   const hits = await memory.searchAsync(body.data.query, {
+    actor: actorOf(request),
     limit: body.data.limit ?? 10,
     ...(body.data.tiers ? { tiers: body.data.tiers } : {}),
     ...(body.data.project ? { project: body.data.project } : {}),

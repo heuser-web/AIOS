@@ -22,7 +22,13 @@
     "test:watch": "vitest",
     "e2e": "node scripts/e2e.mjs",
     "verify": "npm run typecheck && npm test && npm run build && npm run e2e",
-    "start:hosted": "npm run start:hosted -w @aios/web"
+    "start:hosted": "npm run start:hosted -w @aios/web",
+    "check:hosted": "node scripts/check-hosted.mjs",
+    "service:install": "node scripts/service.mjs install",
+    "service:restart": "node scripts/service.mjs restart",
+    "service:status": "node scripts/service.mjs status",
+    "service:uninstall": "node scripts/service.mjs uninstall",
+    "calendar:connect": "node scripts/calendar-connect.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

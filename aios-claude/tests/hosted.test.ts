@@ -132,7 +132,7 @@ describe('hosted HQ (no checkout, two founders, GitHub mirror)', () => {
     const asks = await ask('jansen', 'What does Roman need from me?');
     expect(asks.said).toMatch(/^One ask waiting on you, Jansen\. The oldest, from Roman just now: Send the pilot terms\./);
     const brief = await ask('jansen', 'Brief me');
-    expect(brief.said).toMatch(/^Jansen, \d+ days to LifeSwitch's kill criterion, and I can't count conversations until the sales link is connected\. Roman left you one open ask; the latest: Send the pilot terms\./);
+    expect(brief.said).toMatch(/^Jansen, (?:\d+|[a-z-]+) days? to LifeSwitch's kill criterion, and I can't count conversations until the sales link is connected\. Roman left you one open ask; the latest: Send the pilot terms\./);
     const focus = await ask('jansen', 'What should I focus on today?');
     expect(focus.said).toMatch(/^Today, Jansen: Answer Roman's ask from just now: Send the pilot terms\./);
     const ask_ = runtime.team!.list().find((m) => m.kind === 'ask')!;
