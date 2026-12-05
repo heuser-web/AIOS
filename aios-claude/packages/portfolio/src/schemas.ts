@@ -300,6 +300,19 @@ export const SALES_STAGES = ['lead', 'contacted', 'conversation', 'demo', 'pilot
 const SalesStageSchema = z.enum(SALES_STAGES);
 export type SalesStage = z.infer<typeof SalesStageSchema>;
 
+const SalesPlanFirmSchema = z.object({
+  id: z.number(),
+  firm: z.string(),
+  city: z.string(),
+  state: z.string(),
+  segment: z.string(),
+  band: z.enum(['A', 'B', 'C']),
+  stage: SalesStageSchema,
+  nextStepAt: isoDate.nullable(),
+  overdue: z.boolean(),
+  url: z.string(),
+});
+
 /** AutoInherit's private sales link, version 1 (lib/crm/sales-feed.ts in that repo). */
 export const SalesFeedSchema = z.object({
   version: z.literal(1),
@@ -330,8 +343,24 @@ export const SalesFeedSchema = z.object({
   }),
   inbound: z.object({ newLeads: z.number() }),
   recentMoves: z.array(z.object({ id: z.number(), firm: z.string(), from: SalesStageSchema.nullable(), to: SalesStageSchema, at: z.string(), by: z.string().nullable() })),
+  /**
+   * The link owner's own Today view (added to v1; older CRMs omit it): who to reach next. Firm
+   * names, place and a CRM link only; the people and their numbers stay in the CRM.
+   */
+  plan: z
+    .object({
+      date: isoDate,
+      outreachPerDay: z.number(),
+      touchesToday: z.number(),
+      outreach: z.array(SalesPlanFirmSchema),
+      due: z.array(SalesPlanFirmSchema),
+      dueCount: z.number(),
+      drafts: z.number(),
+    })
+    .optional(),
 });
 export type SalesFeed = z.infer<typeof SalesFeedSchema>;
+export type SalesPlanFirm = z.infer<typeof SalesPlanFirmSchema>;
 
 export const SalesSnapshotSchema = z.object({
   project: z.string(),

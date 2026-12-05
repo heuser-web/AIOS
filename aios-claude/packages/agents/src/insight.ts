@@ -13,6 +13,7 @@ import {
 import type { Commitment, CommitmentStore } from './commitments';
 import { spokenDue } from './commitments';
 import { ledgerRow, ledgerTrends, trendSentence, trendsText, type LedgerRow, type LedgerStore, type LedgerTrends } from './ledger';
+import { callList, dailyQuota } from './selling';
 import type { TeamStore } from './team-store';
 
 /**
@@ -69,7 +70,7 @@ export async function gatherInsight(
     snapshot,
     row: stored,
     trends,
-    overdue: deps.commitments?.overdue(options.owner, today) ?? [],
+    overdue: deps.commitments?.overdue(options.owner, today).filter((c) => c.source !== 'quota') ?? [],
     dueToday: deps.commitments?.dueToday(options.owner, today) ?? [],
     repeated: deps.commitments?.repeatedAdvice(options.owner, 2) ?? [],
     calendar,
@@ -195,6 +196,13 @@ export function digest(insight: Insight, names: (id: string) => string, options:
   const s = insight.trends.sales;
   if (s) both(`• ${s.total}/${s.target} conversations, ${s.daysLeft} days left${s.remaining ? ` (${s.perDay}/day needed)` : ''}; paying ${s.paying}`);
   else both('• Sales link not connected: no conversation count');
+  // Who to reach today, from the CRM's own Today view (firm names on private channels only).
+  const feed = insight.snapshot?.feeds.sales?.ok ? insight.snapshot.feeds.sales.feed : null;
+  const list = feed && feed.today === insight.today ? callList(feed, dailyQuota(feed, insight.row)) : null;
+  if (list) {
+    lines.push(...list.lines);
+    publicLines.push(...list.publicLines);
+  }
   const momentum = trendSentence(insight.trends);
   if (momentum) both(`• ${momentum}`);
   const code = insight.trends.code[0];

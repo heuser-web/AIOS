@@ -19,10 +19,12 @@ export { planCommits, reviewFindings, areaOf, addedLines, shellQuote, type Findi
 export { verifiedFacts, worthLearning } from './workers/memory';
 export { CommitmentStore, ADVICE_STALE_MS, type Commitment, type CommitmentKind, type CommitmentStatus } from './commitments';
 export { adviceFrom, contentTokens, parseDue, similarity, splitDue, spokenDue, tidyTask } from './due';
-export { LedgerStore, ledgerRow, ledgerTable, ledgerTrends, namesMember, trendSentence, trendsText, type LedgerRow, type LedgerTrends } from './ledger';
-export { Notifier, channelsFromEnv, notifierFromEnv, parseQuiet, type Channel, type Push, type PushResult } from './notify';
+export { LedgerStore, feedOwner, ledgerRow, ledgerTable, ledgerTrends, namesMember, sessionsTodayOf, touchesTodayOf, trendSentence, trendsText, type LedgerRow, type LedgerTrends } from './ledger';
+export { Notifier, TeamNotifier, channelsFromEnv, notifierFromEnv, parseQuiet, teamChannelsFromEnv, teamNotifierFromEnv, type Channel, type Push, type PushResult } from './notify';
 export { digest, gatherInsight, liveVentureState, memberWeek, momentumSentence, plannedDates, slippedSentence, ventureIds, type Insight } from './insight';
 export { insightRoutines, parseDigestHour } from './insight-routines';
+export { buildingToday, buildVsSell, callList, crmOrigin, dailyQuota, firmLine, isWeekday, killCountdown, killReview, quotaCheck, teammateBehind, workdaysLeft, type KillReview, type KillVerdict, type Quota } from './selling';
+export { parseCheckHour, quotaText, sellingRoutines, settleQuotaPromises, syncQuotaPromise, QUOTA_SOURCE } from './selling-routines';
 export { DossierStore, type DossierOverride } from './dossier-store';
 export { TOOL_NUDGE, TOOL_RULES, modelToolset } from './agent-tools';
 export { deterministicState } from './workers/dossier';
